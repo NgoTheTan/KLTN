@@ -1,28 +1,42 @@
 import { useEffect, useRef } from 'react';
-import { EditorState, StateEffect, StateField } from '@codemirror/state';
-import { Decoration, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, type DecorationSet } from '@codemirror/view';
+import { EditorState, Compartment } from '@codemirror/state';
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 
-const setErrorLineEffect = StateEffect.define<number | null>();
+interface CodeMirrorPumlProps {
+  value: string;
+  onChange: (val: string) => void;
+  errorLine?: number | null;
+  readOnly?: boolean;
+}
 
-const errorLineField = StateField.define<DecorationSet>({
-  create() {
-    return Decoration.none;
+const lightEditorTheme = EditorView.theme({
+  '&': {
+    backgroundColor: '#ffffff',
+    color: '#0f172a',
+    height: '100%',
   },
-  update(decorations, tr) {
-    decorations = decorations.map(tr.changes);
-    for (const effect of tr.effects) {
-      if (effect.is(setErrorLineEffect)) {
-        if (effect.value && effect.value >= 1 && effect.value <= tr.state.doc.lines) {
-          const line = tr.state.doc.line(effect.value);
-          return Decoration.set([Decoration.line({ class: 'cm-error-line' }).range(line.from)]);
-        }
-        return Decoration.none;
-      }
-    }
-    return decorations;
+  '.cm-content': {
+    caretColor: '#4f46e5',
   },
-  provide: (f) => EditorView.decorations.from(f),
+  '.cm-cursor, .cm-dropCursor': {
+    borderLeftColor: '#4f46e5',
+  },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
+    backgroundColor: '#e0e7ff',
+  },
+  '.cm-gutters': {
+    backgroundColor: '#f8fafc',
+    color: '#64748b',
+    borderRight: '1px solid #e2e8f0',
+  },
+  '.cm-activeLine': {
+    backgroundColor: '#f8fafc',
+  },
+  '.cm-activeLineGutter': {
+    backgroundColor: '#eef2ff',
+    color: '#4338ca',
+  },
 });
 
 export function CodeMirrorPuml({
@@ -30,14 +44,10 @@ export function CodeMirrorPuml({
   onChange,
   errorLine,
   readOnly = false,
-}: {
-  value: string;
-  onChange: (next: string) => void;
-  errorLine?: number | null;
-  readOnly?: boolean;
-}) {
+}: CodeMirrorPumlProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const readOnlyComp = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -48,21 +58,16 @@ export function CodeMirrorPuml({
       doc: value,
       extensions: [
         lineNumbers(),
-        highlightActiveLineGutter(),
         highlightActiveLine(),
+        highlightActiveLineGutter(),
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        errorLineField,
-        EditorView.editable.of(!readOnly),
+        lightEditorTheme,
+        readOnlyComp.current.of(EditorState.readOnly.of(readOnly)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
           }
-        }),
-        EditorView.theme({
-          '&': { height: '100%', backgroundColor: '#0d1117', color: '#e2e8f0' },
-          '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--font-mono)' },
-          '.cm-content': { padding: '12px 0' },
         }),
       ],
     });
@@ -77,34 +82,53 @@ export function CodeMirrorPuml({
       view.destroy();
       viewRef.current = null;
     };
-  }, [readOnly]);
+  }, []);
 
-  // Sync external value updates (e.g. switching views or Reset to Model)
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     const currentDoc = view.state.doc.toString();
-    if (currentDoc !== value) {
+    if (value !== currentDoc) {
       view.dispatch({
         changes: { from: 0, to: currentDoc.length, insert: value },
       });
     }
   }, [value]);
 
-  // Highlight PlantUML syntax error line when reported
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
-      effects: setErrorLineEffect.of(errorLine ?? null),
+      effects: readOnlyComp.current.reconfigure(EditorState.readOnly.of(readOnly)),
     });
+  }, [readOnly]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !errorLine || errorLine < 1) return;
+    const lineCount = view.state.doc.lines;
+    if (errorLine <= lineCount) {
+      const line = view.state.doc.line(errorLine);
+      view.dispatch({
+        selection: { anchor: line.from },
+        effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
+      });
+    }
   }, [errorLine]);
 
   return (
-    <div
-      ref={hostRef}
-      data-testid="codemirror-puml"
-      className="h-full w-full overflow-hidden rounded-lg border border-slate-800 bg-[#0d1117]"
-    />
+    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-mono text-slate-600">
+        <span>PlantUML · CodeMirror 6</span>
+        {errorLine ? (
+          <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200">
+            Error Line {errorLine}
+          </span>
+        ) : (
+          <span className="text-emerald-700 font-medium">Air-Gapped C4</span>
+        )}
+      </div>
+      <div ref={hostRef} className="flex-1 overflow-auto text-left" />
+    </div>
   );
 }

@@ -59,7 +59,7 @@ export function DiagramEditorPage() {
             api.projects.getArchitecture(projectId),
           ]);
           setProject(proj);
-          const list = await api.diagrams.listByModel(arch.id);
+          const list = await api.diagrams.listByModel(arch.id, true);
           setViews(list);
 
           const resolvedId =
@@ -87,7 +87,7 @@ export function DiagramEditorPage() {
             setSyntaxError(null);
           }
           if (detail.modelId) {
-            const list = await api.diagrams.listByModel(detail.modelId).catch(() => []);
+            const list = await api.diagrams.listByModel(detail.modelId, true).catch(() => []);
             setViews(list);
           }
         }
@@ -113,7 +113,6 @@ export function DiagramEditorPage() {
       const updated = await api.diagrams.updatePuml(diagram.id, pumlCode);
       setDiagram(updated);
       if (updated.syntax_error) {
-        // Keep lastValidSvg intact per FR-DIA-006!
         setSyntaxError(updated.syntax_error);
       } else {
         setSyntaxError(null);
@@ -161,26 +160,23 @@ export function DiagramEditorPage() {
   return (
     <AppShell projectName={project?.name} defaultDiagramId={diagram?.id}>
       <div className="space-y-4">
-        {/* Top Studio Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#111623] p-4">
+        {/* Studio Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-lg font-bold text-slate-100">{t.diagramEditor.title}</h1>
-
-            {/* View Switcher Tabs */}
-            <div className="flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1">
+            <h1 className="text-lg font-bold text-slate-900">{t.diagramEditor.title}</h1>
+            <div className="flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-0.5">
               {views.map((v) => (
                 <button
                   key={v.id}
                   type="button"
-                  onClick={() =>
-                    navigate(
-                      projectId ? `/projects/${projectId}/diagrams/${v.id}` : `/diagrams/${v.id}`,
-                    )
-                  }
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium uppercase transition ${
+                  onClick={() => {
+                    if (projectId) navigate(`/projects/${projectId}/diagrams/${v.id}`);
+                    else navigate(`/diagrams/${v.id}`);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold uppercase transition ${
                     diagram?.id === v.id
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-indigo-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {v.type}
@@ -192,8 +188,8 @@ export function DiagramEditorPage() {
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                   isDetached
-                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                    : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    ? 'border-amber-200 bg-amber-50 text-amber-800'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700'
                 }`}
               >
                 {isDetached ? (
@@ -212,7 +208,7 @@ export function DiagramEditorPage() {
                 type="button"
                 disabled={saving}
                 onClick={handleResetToModel}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 {t.diagramEditor.resetToModel}
@@ -228,7 +224,7 @@ export function DiagramEditorPage() {
                   'text/plain;charset=utf-8',
                 )
               }
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 hover:border-slate-500"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               <Download className="h-3.5 w-3.5" />
               {t.diagramEditor.exportPuml}
@@ -243,7 +239,7 @@ export function DiagramEditorPage() {
                   'image/svg+xml;charset=utf-8',
                 )
               }
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 hover:border-slate-500"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               <Download className="h-3.5 w-3.5" />
               {t.diagramEditor.exportSvg}
@@ -252,7 +248,7 @@ export function DiagramEditorPage() {
               type="button"
               disabled={saving || !diagram}
               onClick={handleSaveAndRender}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5" />
               {saving ? t.diagramEditor.savingRender : t.diagramEditor.saveRender}
@@ -260,37 +256,38 @@ export function DiagramEditorPage() {
           </div>
         </div>
 
-        {/* Detached Mode Warning Banner */}
         {isDetached && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
               <span>{t.diagramEditor.detachedBanner}</span>
             </div>
           </div>
         )}
 
         {error && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
-            <div className="font-medium">{error.title}</div>
-            {error.hint && <div className="mt-1 text-rose-300/90">{error.hint}</div>}
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+            <div className="font-semibold">{error.title}</div>
+            {error.hint && <div className="mt-1 text-rose-700">{error.hint}</div>}
           </div>
         )}
 
         {loading ? (
-          <div className="p-10 text-center text-sm text-slate-400">{t.common.loading}</div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+            {t.common.loading}
+          </div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-12" style={{ minHeight: '68vh' }}>
             {/* Left Pane: CodeMirror 6 PlantUML Editor */}
             <div className="flex flex-col space-y-2 lg:col-span-4" style={{ height: '68vh' }}>
               {syntaxError && (
-                <div className="rounded-xl border border-rose-500/50 bg-rose-500/15 p-3 text-xs text-rose-200">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
                   <div className="font-semibold">
                     {t.diagramEditor.syntaxErrorTitle}
                     {errorLine ? ` (Line ${errorLine})` : ''}
                   </div>
                   <div className="mt-1 font-mono text-[11px]">{syntaxError}</div>
-                  <div className="mt-1 text-amber-300">{t.diagramEditor.lastValidNotice}</div>
+                  <div className="mt-1 text-amber-700">{t.diagramEditor.lastValidNotice}</div>
                 </div>
               )}
               <div className="flex-1 min-h-0">
@@ -304,18 +301,18 @@ export function DiagramEditorPage() {
 
             {/* Center Pane: Zoomable SVG Canvas */}
             <div
-              className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#101521] lg:col-span-5"
+              className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:col-span-5"
               style={{ height: '68vh' }}
             >
-              <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 text-xs">
-                <span className="font-mono text-slate-400">
+              <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                <span className="font-mono text-slate-600">
                   SVG Preview ({Math.round(zoom * 100)}%)
                 </span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))}
-                    className="rounded-md border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:bg-slate-800"
+                    className="rounded-md border border-slate-200 bg-white p-1 text-slate-700 hover:bg-slate-100"
                     title={t.diagramEditor.zoomOut}
                   >
                     <ZoomOut className="h-3.5 w-3.5" />
@@ -323,14 +320,14 @@ export function DiagramEditorPage() {
                   <button
                     type="button"
                     onClick={() => setZoom(1)}
-                    className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-800"
+                    className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-100"
                   >
                     {t.diagramEditor.zoomReset}
                   </button>
                   <button
                     type="button"
                     onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.15).toFixed(2)))}
-                    className="rounded-md border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:bg-slate-800"
+                    className="rounded-md border border-slate-200 bg-white p-1 text-slate-700 hover:bg-slate-100"
                     title={t.diagramEditor.zoomIn}
                   >
                     <ZoomIn className="h-3.5 w-3.5" />
@@ -338,14 +335,14 @@ export function DiagramEditorPage() {
                 </div>
               </div>
 
-              <div className="flex-1 overflow-auto bg-slate-100 p-4">
+              <div className="flex-1 overflow-auto bg-[#f8fafc] p-4">
                 {lastValidSvg ? (
                   <div
                     style={{
                       transform: `scale(${zoom})`,
                       transformOrigin: 'top left',
                     }}
-                    className="inline-block min-w-full [&_svg]:h-auto [&_svg]:max-w-none"
+                    className="inline-block min-w-full rounded-xl border border-slate-200 bg-white p-2 shadow-xs [&_svg]:h-auto [&_svg]:max-w-none"
                     dangerouslySetInnerHTML={{ __html: lastValidSvg }}
                   />
                 ) : (
@@ -356,7 +353,7 @@ export function DiagramEditorPage() {
               </div>
             </div>
 
-            {/* Right Pane: AI Agent Sidebar */}
+            {/* Right Pane: AI Agent Chatbot Sidebar */}
             <div className="lg:col-span-3" style={{ height: '68vh' }}>
               {projectId ? (
                 <AgentPatchSidebar
@@ -364,7 +361,7 @@ export function DiagramEditorPage() {
                   onModelUpdated={() => loadDiagram(diagram?.id)}
                 />
               ) : (
-                <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
                   {t.common.noData}
                 </div>
               )}
