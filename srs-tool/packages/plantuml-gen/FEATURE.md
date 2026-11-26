@@ -4,7 +4,7 @@
 - **Vai trò:** Thư viện **thuần TypeScript tất định (0 LLM token)** biến đổi `ArchitectureModel` JSON thành mã nguồn `.puml` chuẩn C4-PlantUML và PlantUML UML/ER để hiển thị trực tiếp hoặc gửi sang container PlantUML Server render ra SVG/PNG.
 - **Mã yêu cầu đặc tả:**
   - `FR-DIA-001` *(Must)*: Sinh tối thiểu sơ đồ **C4 System Context** và **C4 Container** từ `ArchitectureModel`.
-  - `FR-DIA-002`, `FR-DIA-003` *(Hỗ trợ mở rộng)*: Sinh sơ đồ C4 Component, Sequence và Entity-Relationship (ER).
+  - `FR-DIA-002`, `FR-DIA-003` *(Hỗ trợ mở rộng)*: Sinh đủ 7 loại sơ đồ: C4 Context, Container, Component, Sequence, ER, Deployment và Dataflow.
   - `FR-DIA-004`, `NFR-SEC-004`: Mã `.puml` sinh ra **bắt buộc chạy được trong môi trường sandbox hoàn toàn không có kết nối Internet** (`internal: true` trong Docker Compose) — cấm mọi chỉ thị `!include https://...`, `%getenv`, đọc tệp cục bộ.
   - `NFR-COMP-002`: Mã `.puml` xuất ra phải tương thích chuẩn với PlantUML chính thức.
 
@@ -12,7 +12,7 @@
 
 ## 2. Cấu trúc Thư mục & Phụ thuộc
 - **Đường dẫn:** `srs-tool/packages/plantuml-gen`
-  - `src/generators.ts`: Các hàm sinh `.puml` (`generateContextDiagram`, `generateContainerDiagram`, `generateComponentDiagram`, `generateSequenceDiagram`, `generateErDiagram`, `generateDiagram`) và hàm kiểm tra an toàn mã `.puml` do người dùng sửa tay (`sanitizeOrValidateUserPuml`).
+  - `src/generators.ts`: Các hàm sinh `.puml` (`generateContextDiagram`, `generateContainerDiagram`, `generateComponentDiagram`, `generateSequenceDiagram`, `generateERDiagram`, `generateDeploymentDiagram`, `generateDataflowDiagram`, `generateDiagram`) và hàm kiểm tra an toàn mã `.puml` do người dùng sửa tay (`validateSafePuml`).
   - `src/index.ts`: Điểm xuất công khai.
 - **Phụ thuộc cho phép:** Chỉ `@srs-tool/schemas`. Không phụ thuộc mạng, file system hay CSDL.
 

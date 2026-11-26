@@ -5,6 +5,9 @@ import {
   generateContainerDiagram,
   generateComponentDiagram,
   generateSequenceDiagram,
+  generateDeploymentDiagram,
+  generateDataflowDiagram,
+  generateDiagram,
   validateSafePuml,
 } from './generators.js';
 
@@ -133,5 +136,23 @@ describe('@srs-tool/plantuml-gen', () => {
 
     const envAttempt = validateSafePuml('@startuml\ntitle %getenv("JWT_SECRET")\n@enduml');
     expect(envAttempt.valid).toBe(false);
+  });
+
+  it('generates Deployment, Dataflow, and ER views with air-gapped safety', () => {
+    const model = makeSampleModel(true);
+    const dep = generateDeploymentDiagram(model);
+    expect(dep).toContain('!include <C4/C4_Deployment>');
+    expect(dep).toContain('Deployment_Node(');
+    expect(validateSafePuml(dep).valid).toBe(true);
+
+    const df = generateDataflowDiagram(model);
+    expect(df).toContain('Data Flow View');
+    expect(df).toContain('(#1)');
+    expect(validateSafePuml(df).valid).toBe(true);
+
+    const er = generateDiagram(model, 'er');
+    expect(er).toContain('entity "Users"');
+    expect(er).toContain('entity "IoT_Devices"');
+    expect(validateSafePuml(er).valid).toBe(true);
   });
 });

@@ -413,6 +413,153 @@ export function generateERDiagram(
   return lines.join('\n');
 }
 
+// Deployment Diagram
+
+export function generateDeploymentDiagram(model: ArchitectureModel): string {
+  const systems = model.elements.filter((e: ArchElement) => e.kind === 'system');
+  const mainSystem = systems[0];
+  const boundaryName =
+    mainSystem?.name ?? (model.language === 'en' ? 'Target System' : 'Hệ thống mục tiêu');
+
+  const lines: string[] = [
+    '@startuml',
+    '!include <C4/C4_Deployment>',
+    '',
+    `title Deployment View: ${escape(boundaryName)}`,
+    '',
+  ];
+
+  const clientEls = model.elements.filter(
+    (e) => e.kind === 'person' || e.id.includes('web') || e.id.includes('mobile') || e.platform === 'mobile',
+  );
+  const iotEls = model.elements.filter((e) => e.kind === 'device');
+  const dataEls = model.elements.filter((e) => e.kind === 'datastore');
+  const cloudAppEls = model.elements.filter(
+    (e) =>
+      e.kind !== 'system' &&
+      !clientEls.some((c) => c.id === e.id) &&
+      !iotEls.some((d) => d.id === e.id) &&
+      !dataEls.some((d) => d.id === e.id),
+  );
+
+  const aliasByRawId = new Map<string, string>();
+  const declaredAliases = new Set<string>();
+
+  if (clientEls.length > 0) {
+    const labelClient = model.language === 'en' ? 'Client Devices' : 'Thiết bị người dùng';
+    lines.push(`Deployment_Node(client_tier, ${label(labelClient)}, "Browser / Mobile OS") {`);
+    for (const el of clientEls) {
+      const alias = sanitizeId(el.id);
+      if (el.kind === 'person') {
+        lines.push(`  Person(${alias}, ${label(el.name)}, ${label(el.description ?? '')})`);
+      } else {
+        lines.push(`  Container(${alias}, ${label(el.name)}, ${label(el.technology ?? 'Client')}, ${label(el.description ?? '')})`);
+      }
+      aliasByRawId.set(el.id, alias);
+      declaredAliases.add(alias);
+    }
+    lines.push('}');
+    lines.push('');
+  }
+
+  if (iotEls.length > 0) {
+    const labelEdge = model.language === 'en' ? 'Edge / IoT Field' : 'Hiện trường IoT / Biên';
+    lines.push(`Deployment_Node(edge_tier, ${label(labelEdge)}, "Embedded / LAN") {`);
+    for (const dev of iotEls) {
+      const alias = sanitizeId(dev.id);
+      lines.push(`  Container(${alias}, ${label(dev.name)}, ${label(dev.technology ?? 'IoT Node')}, ${label(dev.description ?? '')})`);
+      aliasByRawId.set(dev.id, alias);
+      declaredAliases.add(alias);
+    }
+    lines.push('}');
+    lines.push('');
+  }
+
+  if (cloudAppEls.length > 0 || dataEls.length > 0) {
+    const labelCloud = model.language === 'en' ? 'Cloud / Container Host' : 'Cụm máy chủ Cloud / Docker';
+    lines.push(`Deployment_Node(cloud_tier, ${label(labelCloud)}, "Kubernetes / Docker Swarm") {`);
+    for (const c of cloudAppEls) {
+      const alias = sanitizeId(c.id);
+      lines.push(`  Container(${alias}, ${label(c.name)}, ${label(c.technology ?? 'Service')}, ${label(c.description ?? '')})`);
+      aliasByRawId.set(c.id, alias);
+      declaredAliases.add(alias);
+    }
+    for (const ds of dataEls) {
+      const alias = sanitizeId(ds.id);
+      lines.push(`  ContainerDb(${alias}, ${label(ds.name)}, ${label(ds.technology ?? 'Database')}, ${label(ds.description ?? '')})`);
+      aliasByRawId.set(ds.id, alias);
+      declaredAliases.add(alias);
+    }
+    lines.push('}');
+    lines.push('');
+  }
+
+  for (const rel of model.relationships) {
+    const src = aliasByRawId.get(rel.source_id);
+    const tgt = aliasByRawId.get(rel.target_id);
+    if (!src || !tgt || src === tgt) continue;
+    if (!declaredAliases.has(src) || !declaredAliases.has(tgt)) continue;
+    const proto = rel.protocol ? `, ${label(rel.protocol)}` : '';
+    lines.push(`Rel(${src}, ${tgt}, ${label(rel.label ?? 'connects')}${proto})`);
+  }
+
+  lines.push('');
+  lines.push('@enduml');
+  return lines.join('\n');
+}
+
+// Data Flow Diagram
+
+export function generateDataflowDiagram(model: ArchitectureModel): string {
+  const systems = model.elements.filter((e: ArchElement) => e.kind === 'system');
+  const mainSystem = systems[0];
+  const boundaryName =
+    mainSystem?.name ?? (model.language === 'en' ? 'Target System' : 'Hệ thống mục tiêu');
+
+  const lines: string[] = [
+    '@startuml',
+    '!include <C4/C4_Container>',
+    '',
+    `title Data Flow View: ${escape(boundaryName)}`,
+    '',
+  ];
+
+  const aliasByRawId = new Map<string, string>();
+  const declaredAliases = new Set<string>();
+
+  for (const el of model.elements) {
+    if (el.kind === 'system') continue;
+    const alias = sanitizeId(el.id);
+    aliasByRawId.set(el.id, alias);
+    declaredAliases.add(alias);
+
+    if (el.kind === 'person') {
+      lines.push(`Person(${alias}, ${label(el.name)}, ${label(el.description ?? 'Data Source / Consumer')})`);
+    } else if (el.kind === 'datastore') {
+      lines.push(`ContainerDb(${alias}, ${label(el.name)}, ${label(el.technology ?? 'Data Store')}, ${label(el.description ?? '')})`);
+    } else {
+      lines.push(`Container(${alias}, ${label(el.name)}, ${label(el.technology ?? 'Processor')}, ${label(el.description ?? '')})`);
+    }
+  }
+
+  lines.push('');
+  let step = 1;
+  for (const rel of model.relationships) {
+    const src = aliasByRawId.get(rel.source_id);
+    const tgt = aliasByRawId.get(rel.target_id);
+    if (!src || !tgt || src === tgt) continue;
+    if (!declaredAliases.has(src) || !declaredAliases.has(tgt)) continue;
+    const flowLabel = `[#${step}] ${rel.label ?? 'Data flow'}`;
+    const proto = rel.protocol ? `, ${label(rel.protocol)}` : '';
+    lines.push(`Rel(${src}, ${tgt}, ${label(flowLabel)}${proto})`);
+    step++;
+  }
+
+  lines.push('');
+  lines.push('@enduml');
+  return lines.join('\n');
+}
+
 // Dispatcher
 
 /** Generate PlantUML for any view type from the architecture model. */
@@ -430,16 +577,102 @@ export function generateDiagram(
       return generateComponentDiagram(model, options?.containerId);
     case 'sequence':
       return generateSequenceDiagram(model);
+    case 'deployment':
+      return generateDeploymentDiagram(model);
+    case 'dataflow':
+      return generateDataflowDiagram(model);
     case 'er': {
-      const datastores = model.elements.filter((e) => e.kind === 'datastore');
-      const entities = datastores.map((ds) => ({
-        name: ds.name,
-        attributes: [
-          { name: 'id', type: 'UUID', isPK: true },
-          { name: 'created_at', type: 'TIMESTAMPTZ' },
-        ],
-      }));
-      return generateERDiagram(entities, []);
+      const hasIot = model.elements.some((e) => e.kind === 'device' || e.platform === 'iot');
+      const hasCache = model.elements.some((e) => /cache|redis/i.test(`${e.id} ${e.name}`));
+      const entities: Array<{
+        name: string;
+        attributes: Array<{ name: string; type: string; isPK?: boolean; isFK?: boolean }>;
+      }> = [
+        {
+          name: 'Users',
+          attributes: [
+            { name: 'id', type: 'UUID', isPK: true },
+            { name: 'email', type: 'VARCHAR' },
+            { name: 'role', type: 'VARCHAR' },
+            { name: 'created_at', type: 'TIMESTAMPTZ' },
+          ],
+        },
+        {
+          name: 'Core_Records',
+          attributes: [
+            { name: 'id', type: 'UUID', isPK: true },
+            { name: 'user_id', type: 'UUID', isFK: true },
+            { name: 'status', type: 'VARCHAR' },
+            { name: 'payload', type: 'JSONB' },
+            { name: 'updated_at', type: 'TIMESTAMPTZ' },
+          ],
+        },
+        {
+          name: 'Audit_Logs',
+          attributes: [
+            { name: 'id', type: 'UUID', isPK: true },
+            { name: 'actor_id', type: 'UUID', isFK: true },
+            { name: 'action', type: 'VARCHAR' },
+            { name: 'created_at', type: 'TIMESTAMPTZ' },
+          ],
+        },
+      ];
+      const rels: Array<{ from: string; to: string; label: string; cardinality: string }> = [
+        { from: 'Users', to: 'Core_Records', label: 'owns', cardinality: '||--o{' },
+        { from: 'Users', to: 'Audit_Logs', label: 'triggers', cardinality: '||--o{' },
+      ];
+
+      if (hasIot) {
+        entities.push({
+          name: 'IoT_Devices',
+          attributes: [
+            { name: 'id', type: 'UUID', isPK: true },
+            { name: 'owner_id', type: 'UUID', isFK: true },
+            { name: 'device_key', type: 'VARCHAR' },
+            { name: 'firmware_ver', type: 'VARCHAR' },
+          ],
+        });
+        entities.push({
+          name: 'Telemetry_Events',
+          attributes: [
+            { name: 'id', type: 'BIGSERIAL', isPK: true },
+            { name: 'device_id', type: 'UUID', isFK: true },
+            { name: 'metrics', type: 'JSONB' },
+            { name: 'recorded_at', type: 'TIMESTAMPTZ' },
+          ],
+        });
+        rels.push({ from: 'Users', to: 'IoT_Devices', label: 'manages', cardinality: '||--o{' });
+        rels.push({ from: 'IoT_Devices', to: 'Telemetry_Events', label: 'emits', cardinality: '||--o{' });
+      }
+
+      if (hasCache) {
+        entities.push({
+          name: 'Session_Cache',
+          attributes: [
+            { name: 'session_key', type: 'VARCHAR', isPK: true },
+            { name: 'user_id', type: 'UUID', isFK: true },
+            { name: 'ttl_sec', type: 'INT' },
+          ],
+        });
+        rels.push({ from: 'Users', to: 'Session_Cache', label: 'caches', cardinality: '||--o|' });
+      }
+
+      const customDatastores = model.elements.filter(
+        (e) => e.kind === 'datastore' && !['database', 'cache_redis', 'cache_service'].includes(e.id),
+      );
+      for (const ds of customDatastores) {
+        entities.push({
+          name: sanitizeId(ds.name),
+          attributes: [
+            { name: 'id', type: 'UUID', isPK: true },
+            { name: 'record_id', type: 'UUID', isFK: true },
+            { name: 'created_at', type: 'TIMESTAMPTZ' },
+          ],
+        });
+        rels.push({ from: 'Core_Records', to: sanitizeId(ds.name), label: 'references', cardinality: '}o--||' });
+      }
+
+      return generateERDiagram(entities, rels);
     }
     default:
       return generateContainerDiagram(model);
