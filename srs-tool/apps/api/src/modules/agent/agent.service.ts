@@ -7,7 +7,14 @@ import { CommandParser } from '../architecture/command-parser';
 import { RenderPort } from '../../ports';
 import { UsageService } from '../usage/usage.service';
 import { generateDiagram } from '@srs-tool/plantuml-gen';
-import { ModelPatch, PatchOperation, ArchitectureModel, ArchElement, ArchRelationship } from '@srs-tool/schemas';
+import {
+  ModelPatch,
+  PatchOperation,
+  ArchitectureModel,
+  ArchElement,
+  ArchRelationship,
+  ViewType,
+} from '@srs-tool/schemas';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -105,8 +112,152 @@ export class AgentService {
 
     // 2. Deterministic Tier-0 bilingual architectural intent matching (0 LLM tokens consumed!)
     const operations: PatchOperation[] = [];
+    const notes: string[] = [];
     const lower = message.toLowerCase();
-    const apiId = currentModel.elements.find((e) => e.id === 'api_server' || e.id === 'api')?.id ?? 'api_server';
+    const apiEl = currentModel.elements.find((e) => e.id === 'api_server' || e.id === 'api');
+    let suggestedView: ViewType | undefined;
+    const apiId = apiEl?.id ?? 'api_server';
+
+    // 2a. Detect diagram view request
+    if (/(sequence|tuần tự|trình tự)/i.test(lower)) suggestedView = 'sequence';
+    else if (/(\ber\b|erd|thực thể|database schema|bảng dữ liệu)/i.test(lower)) suggestedView = 'er';
+    else if (/(deployment|triển khai|hạ tầng|kubernetes|docker)/i.test(lower)) suggestedView = 'deployment';
+    else if (/(dataflow|data flow|luồng dữ liệu)/i.test(lower)) suggestedView = 'dataflow';
+    else if (/(context|ngữ cảnh)/i.test(lower)) suggestedView = 'context';
+    else if (/(component|thành phần bên trong)/i.test(lower)) suggestedView = 'component';
+    else if (/(container|kiến trúc tổng thể|khối triển khai)/i.test(lower)) suggestedView = 'container';
+
+    // 2b. Detect Tech Stack changes (Backend / Frontend / Mobile / Database / Cache / Queue)
+    const techRules: Array<{
+      pattern: RegExp;
+      layer: string;
+      choice: string;
+      alternatives: string[];
+      rationale: string;
+      elementId?: string;
+    }> = [
+      {
+        pattern: /\b(go|golang|fiber|gin)\b/i,
+        layer: 'backend',
+        choice: 'Go (Fiber)',
+        alternatives: ['NestJS', 'Fastify', 'Spring Boot'],
+        rationale: 'Hiệu năng cao, concurrency tốt với goroutine và tối ưu tài nguyên container.',
+        elementId: apiEl?.id,
+      },
+      {
+        pattern: /(spring\s*boot|java\b)/i,
+        layer: 'backend',
+        choice: 'Spring Boot (Java 21)',
+        alternatives: ['NestJS', 'Go (Fiber)', 'ASP.NET Core'],
+        rationale: 'Hệ sinh thái doanh nghiệp mạnh mẽ, bảo mật và ổn định cho hệ thống quy mô lớn.',
+        elementId: apiEl?.id,
+      },
+      {
+        pattern: /(fastapi|python|django)/i,
+        layer: 'backend',
+        choice: 'FastAPI (Python)',
+        alternatives: ['NestJS', 'Go (Fiber)', 'Django'],
+        rationale: 'Nhanh chóng tích hợp AI/ML, dữ liệu và tự động sinh tài liệu OpenAPI.',
+        elementId: apiEl?.id,
+      },
+      {
+        pattern: /\b(nestjs|typescript\s+backend)\b/i,
+        layer: 'backend',
+        choice: 'NestJS (TypeScript)',
+        alternatives: ['Hono', 'Fastify', 'Go (Fiber)'],
+        rationale: 'Kiến trúc modular chuẩn hoá, đồng bộ schema TypeScript xuyên suốt FE-BE.',
+        elementId: apiEl?.id,
+      },
+      {
+        pattern: /(next\.?js|ssr)/i,
+        layer: 'frontend',
+        choice: 'Next.js (React SSR)',
+        alternatives: ['React + Vite', 'Vue / Nuxt', 'SvelteKit'],
+        rationale: 'Hỗ trợ SSR/SEO, tối ưu tải trang đầu và App Router hiện đại.',
+        elementId: 'web_app',
+      },
+      {
+        pattern: /\b(vue|nuxt)\b/i,
+        layer: 'frontend',
+        choice: 'Vue 3 + Vite',
+        alternatives: ['React', 'Next.js', 'Svelte'],
+        rationale: 'Đường cong học tập nhẹ, reactive hiệu quả và cấu trúc template rõ ràng.',
+        elementId: 'web_app',
+      },
+      {
+        pattern: /\bflutter\b/i,
+        layer: 'mobile',
+        choice: 'Flutter (Dart)',
+        alternatives: ['React Native', 'Swift/Kotlin Native'],
+        rationale: 'Hiệu năng render UI 60-120fps đồng nhất trên iOS và Android từ một codebase.',
+        elementId: 'mobile_app',
+      },
+      {
+        pattern: /\b(mongodb|nosql)\b/i,
+        layer: 'database',
+        choice: 'MongoDB',
+        alternatives: ['PostgreSQL + pgvector', 'MySQL'],
+        rationale: 'Lưu trữ document JSON linh hoạt cho schema thay đổi nhanh và dữ liệu phi cấu trúc.',
+        elementId: 'database',
+      },
+      {
+        pattern: /\b(mysql|mariadb)\b/i,
+        layer: 'database',
+        choice: 'MySQL 8',
+        alternatives: ['PostgreSQL + pgvector', 'MongoDB'],
+        rationale: 'CSDL quan hệ phổ biến, dễ vận hành với hiệu năng đọc tốt.',
+        elementId: 'database',
+      },
+      {
+        pattern: /\b(postgres|postgresql|pgvector)\b/i,
+        layer: 'database',
+        choice: 'PostgreSQL + pgvector',
+        alternatives: ['MySQL', 'MongoDB'],
+        rationale: 'Chuẩn ACID tin cậy, hỗ trợ JSONB, RLS đa người dùng và tìm kiếm vector.',
+        elementId: 'database',
+      },
+      {
+        pattern: /\bkafka\b/i,
+        layer: 'queue',
+        choice: 'Apache Kafka',
+        alternatives: ['RabbitMQ', 'BullMQ'],
+        rationale: 'Thông lượng sự kiện cực lớn, lưu log sự kiện bền vững cho streaming.',
+      },
+      {
+        pattern: /\brabbitmq\b/i,
+        layer: 'queue',
+        choice: 'RabbitMQ',
+        alternatives: ['BullMQ', 'Apache Kafka'],
+        rationale: 'Định tuyến message linh hoạt với AMQP, độ trễ thấp cho hàng đợi tác vụ.',
+      },
+    ];
+
+    // Apply tech choice switches when user asks to change/use a technology
+    const wantsTechChange = /(đổi|chuyển|dùng|sử dụng|thay|switch|use|change|stack|tech)/i.test(lower);
+    if (wantsTechChange) {
+      for (const rule of techRules) {
+        if (rule.pattern.test(lower)) {
+          operations.push({
+            op: 'add_tech_choice',
+            tech_choice: {
+              layer: rule.layer,
+              choice: rule.choice,
+              alternatives: rule.alternatives,
+              rationale: rule.rationale,
+              requirement_ids: [],
+            },
+          });
+          if (rule.elementId && currentModel.elements.some((e) => e.id === rule.elementId)) {
+            operations.push({
+              op: 'update_element',
+              element_id: rule.elementId,
+              changes: { technology: rule.choice },
+            });
+          }
+          notes.push(`Cập nhật lớp ${rule.layer.toUpperCase()} sang **${rule.choice}**`);
+        }
+      }
+    }
     let explanation = '';
 
     if (lower.includes('cache') || lower.includes('redis') || lower.includes('bộ nhớ đệm')) {
@@ -268,8 +419,19 @@ export class AgentService {
         `Bạn có thể dùng cú pháp lệnh trực tiếp ('add element container <tên>', 'rename element <id> to <tên>', 'connect <nguồn> to <đích>', 'change tech of <id> to <tech>') hoặc mô tả chiến thuật (cache, queue/broker, cdn, gateway/waf, ota).`;
     }
 
-    // Tier-0 rule resolution consumes 0 LLM tokens — do NOT charge fake LLM tokens to usage_ledger!
-    return this.createDraftPatch(sessionId, currentModel, operations, explanation, 0);
+    const finalExplanation = notes.length > 0 ? notes.join('. ') + '. ' + explanation : explanation;
+    const draft = await this.createDraftPatch(
+      sessionId,
+      currentModel,
+      operations,
+      finalExplanation,
+      0,
+      suggestedView ?? 'container',
+    );
+    return {
+      ...draft,
+      suggested_diagram_type: suggestedView,
+    };
   }
 
   /**
@@ -341,6 +503,7 @@ export class AgentService {
     operations: PatchOperation[],
     explanation: string,
     tokenCost: number,
+    previewView: ViewType = 'container',
   ) {
     const patchId = crypto.randomUUID();
 
@@ -355,6 +518,7 @@ export class AgentService {
       ...currentModel,
       elements: currentModel.elements.map((e) => ({ ...e })),
       relationships: currentModel.relationships.map((r) => ({ ...r })),
+      tech_choices: currentModel.tech_choices.map((t) => ({ ...t })),
     };
 
     for (const op of operations) {
@@ -372,10 +536,16 @@ export class AgentService {
         draftModel.relationships.push(op.relationship);
       } else if (op.op === 'remove_relationship') {
         draftModel.relationships = draftModel.relationships.filter((r) => r.id !== op.relationship_id);
+      } else if (op.op === 'add_tech_choice') {
+        const idx = draftModel.tech_choices.findIndex(
+          (t) => t.layer.toLowerCase() === op.tech_choice.layer.toLowerCase(),
+        );
+        if (idx >= 0) draftModel.tech_choices[idx] = op.tech_choice;
+        else draftModel.tech_choices.push(op.tech_choice);
       }
     }
 
-    const previewPuml = generateDiagram(draftModel, 'container');
+    const previewPuml = generateDiagram(draftModel, previewView);
     const renderResult = await this.renderPort.render(previewPuml, 'svg');
 
     const patchRecord = {
