@@ -89,7 +89,7 @@ srs-tool/
 3. `packages/knowledge/FEATURE.md` — Hồ sơ nền tảng YAML (`web`, `mobile`, `iot`, `shared`), `tech-catalog.yaml`, `tactics-catalog.yaml`, `prompts/`.
 4. `packages/llm/FEATURE.md` — Cổng `LlmGateway` đa nhà cung cấp (Google Gemini + OpenAI-compatible), Zod structured output, Redis cache, cầu chì ngân sách.
 5. `packages/pipeline/FEATURE.md` — Pipeline chuẩn hoá 8 giai đoạn (`S1 → S8`), trích xuất PDF/DOCX, `DecisionRouter`, `LocalModelPort`, `CoverageLedger`.
-6. `packages/plantuml-gen/FEATURE.md` — Bộ sinh mã C4 PlantUML tất định (Context, Container, Component, Sequence, ER) tương thích môi trường cô lập mạng.
+6. `packages/plantuml-gen/FEATURE.md` — Bộ sinh mã PlantUML tất định (7 góc nhìn: Context, Container, Component, Sequence, ER, Deployment, Dataflow) tương thích môi trường cô lập mạng.
 
 ### Tầng Hạ tầng & Nghiệp vụ API (`apps/api/src/*`)
 7. `apps/api/src/ports/FEATURE.md` — Các cổng `StoragePort` (+ route tải file `/api/v1/storage/files/*`), `QueuePort` (BullMQ + SSE), `RenderPort` (PlantUML + fallback SVG) và các Guard (`JwtAuthGuard`, `QuotaGuard`, `RateLimitGuard`).
@@ -105,7 +105,7 @@ srs-tool/
 
 ### Tầng Tiến trình Nền & Giao diện Người dùng (`apps/worker`, `apps/web`)
 17. `apps/worker/FEATURE.md` — Kiến trúc BullMQ Worker, `PipelineProcessor` chạy trọn vẹn `S1 → S8` có lưu điểm dừng, `ArchProcessor` và `ExportProcessor`.
-18. `apps/web/FEATURE.md` — Ứng dụng React SPA (`Tailwind CSS + Lucide + CodeMirror 6`), từ điển song ngữ `VI/EN` tức thì, và thiết kế chi tiết 5 màn hình nghiệp vụ.
+18. `apps/web/FEATURE.md` — Ứng dụng React SPA Light Mode (`Tailwind CSS + Lucide + CodeMirror 6`), từ điển song ngữ `VI/EN`, và luồng hướng dẫn 3 bước (Tải tài liệu tự động Worker → Rà soát & Gợi ý mẫu → Studio Đa sơ đồ & Tech Stack qua Chatbot).
 
 ---
 
@@ -114,7 +114,7 @@ srs-tool/
 | Phase | Phạm vi Trọng tâm | Điều kiện Hoàn thành (Definition of Done) |
 | :--- | :--- | :--- |
 | **Phase 1** | **Nền tảng P0, DB/RLS, PDF/DOCX, Khép kín `S1–S8` Tier-0 (`Eco`), PlantUML & Knowledge Arch** | Sửa dứt điểm lỗi DB (`session_id`, RLS 18 bảng, nullable `segments.document_id`), bỏ nuốt lỗi `catch {}`, đọc được `.pdf`/`.docx`, chạy thông `S1 → S8` trên PostgreSQL + Worker, tổng hợp kiến trúc từ YAML Catalog, render C4 offline `<C4/...>`, tải được file/ZIP thật. |
-| **Phase 2** | **Giao diện Web SPA (`@srs-tool/web`)** | Hoàn thiện 5 trang React với Tailwind + Lucide + CodeMirror 6, đổi ngôn ngữ `VI/EN` tức thì, theo dõi tiến độ chạy qua SSE, trả lời câu hỏi `S5`, sửa sơ đồ 2 chế độ và duyệt patch Agent. |
+| **Phase 2** | **Giao diện Web SPA Light Mode 3 Bước (`@srs-tool/web`)** | Hoàn thiện SPA Light Mode theo luồng 3 bước (Tải tài liệu tự động kích hoạt Worker → Rà soát & Gợi ý từ mẫu nền tảng + Xác nhận yêu cầu → Chatbot Studio 7 sơ đồ thiết kế & Tech Stack), đổi ngôn ngữ `VI/EN` tức thì, theo dõi tiến độ chạy qua SSE, trả lời câu hỏi `S5`, sửa sơ đồ 2 chế độ và chỉnh sửa trực tiếp/duyệt patch Chatbot. |
 | **Phase 3** | **Cổng `LlmGateway` (Gemini + OpenAI-compatible), Tier-2 Batch & AI Agent thật** | Cài đặt adapter Gemini & OpenAI-compatible chọn qua `LLM_PROVIDER`, Zod structured output, Redis cache, nối Tier-2 batch cho `S2/S3/S6/S7/S8` và tool-calling thật cho `AgentService`. |
 | **Phase 4** | **Tier-1 Local CPU ML (`LocalModelPort`), OAuth Production & Benchmark KLTN** | Nối `@huggingface/transformers` (embedding 384 chiều + NLI) với `pgvector`, khoá bảo mật OAuth/Ownership cho production, cấu hình ESLint và dựng bộ đánh giá thực nghiệm cho khoá luận. |
 

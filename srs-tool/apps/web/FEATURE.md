@@ -2,9 +2,12 @@
 
 ## 1. Mục tiêu & Mã Yêu cầu Liên quan
 - **Vai trò:** Ứng dụng Single-Page Application (React 18 + Vite) cung cấp không gian làm việc trực quan, hiện đại và phản hồi tức thì cho kỹ sư phân tích nghiệp vụ / sinh viên / kiến trúc sư phần mềm từ khâu tạo dự án, nạp tài liệu thô, theo dõi pipeline thời gian thực, trả lời câu hỏi làm rõ, rà soát truy vết 2 chiều tới thiết kế kiến trúc C4 và xuất hồ sơ SRS.
-- **Ngăn xếp Công nghệ Đã Chốt (Phase 2):**
-  - **UI & Layout:** `Tailwind CSS` + `lucide-react` (thiết kế sạch, mật độ thông tin kỹ thuật cao, hỗ trợ badge trực quan).
-  - **Trình soạn thảo mã PlantUML:** `CodeMirror 6` (`@codemirror/view`, `@codemirror/state`) hỗ trợ đánh số dòng, highlight dòng lỗi cú pháp và xem trước SVG song song (`split-pane` có phóng to/thu nhỏ).
+- **Ngăn xếp Công nghệ & Thiết kế Giao diện (Phase 2 — Cập nhật Light Mode 3 Bước):**
+  - **Giao diện Sáng màu (`Light Mode`):** Tông nền `#f8fafc`, thẻ trắng `#ffffff`, viền `#e2e8f0`, chữ `#0f172a` tương phản cao, kết hợp trình soạn thảo `CodeMirror 6` nền sáng và bộ render SVG fallback Light Mode.
+  - **Luồng làm việc 3 bước đơn giản hoá (`3-Step Guided Flow`):**
+    1. **Bước 1 — Tải tài liệu (`ProjectDetailPage`):** Tải tệp / dán văn bản. **Worker nền chạy tự động** pipeline `S1 → S8` (chế độ mặc định ở hệ thống/worker, không bắt người dùng tự chọn chế độ hay giai đoạn chạy).
+    2. **Bước 2 — Rà soát & Gợi ý từ mẫu (`RequirementsPage`):** Xem danh sách yêu cầu EARS đã chuẩn hoá, nhận **gợi ý bổ sung từ kho mẫu nền tảng (`YAML Profiles`)** để thêm nhanh chỉ với 1 nhấp chuột, và bấm **"Xác nhận yêu cầu & Sinh Thiết kế"**.
+    3. **Bước 3 — Thiết kế Đa sơ đồ & Tech Stack qua Chatbot (`ArchitecturePage` / `DiagramEditorPage`):** Khám phá **7 loại sơ đồ** (`Context`, `Container`, `Component`, `Sequence`, `ER`, `Deployment`, `Dataflow`), bảng đề xuất Tech Stack có thể chuyển đổi phương án thay thế trực tiếp, và **Chatbot AI Kiến trúc** cho phép vẽ/chuyển loại sơ đồ hoặc chỉnh sửa thiết kế & công nghệ bằng hội thoại.
   - **Đa ngôn ngữ (`i18n`):** Context song ngữ `vi` / `en` chuyển đổi tức thì trên toàn bộ nhãn giao diện **mà không tải lại trang** (`NFR-USA-001`).
 - **Mã yêu cầu đặc tả:**
   - `NFR-USA-001`: Giao diện hỗ trợ đầy đủ tiếng Việt và tiếng Anh, chuyển đổi tức thì không reload.
@@ -59,42 +62,26 @@ apps/web/src/
   - `agent`: `createSession`, `getSession`, `sendMessage`, `acceptPatch`, `rejectPatch`
   - `exports`: `create`, `listByProject`, `get`
 
-### 3.2. Đặc tả Chức năng Từng Trang
-1. **`ProjectsPage` (`/projects`):**
-   - Thẻ tổng quan hạn ngạch token trong ngày (`used / daily_limit` + đồng hồ đếm ngược tới 00:00 UTC).
-   - Modal tạo dự án mới: nhập tên, chọn một hoặc nhiều nền tảng (`Web`, `Mobile`, `IoT`), ngôn ngữ đầu ra (`Tiếng Việt` / `English`), và ràng buộc kỹ thuật (quy mô nhóm, ngân sách, ưu tiên mã nguồn mở).
-   - Nút tạo nhanh **"Dự án mẫu Song ngữ"** để giảng viên / người chấm KLTN trải nghiệm ngay chỉ với 1 cú nhấp chuột.
-2. **`ProjectDetailPage` (`/projects/:id`):**
-   - Khu vực nạp liệu 2 tab: **Tải tệp lên** (`.pdf`, `.docx`, `.md`, `.txt`, `.eml` tối đa 20 MB) và **Dán văn bản / Chuỗi Email**.
-   - Thanh điều khiển chạy Pipeline: chọn chế độ **`Tiết kiệm (Eco - 0 LLM)`**, **`Chuẩn (Standard)`**, **`Kỹ lưỡng (Thorough)`**; hiển thị thanh tiến độ 8 bước `S1 → S8` qua SSE kèm biểu đồ tỷ lệ bậc quyết định (`% Rule / % Local / % LLM` — số liệu trực quan phục vụ bảo vệ KLTN!).
-   - Bảng **Sổ phủ (`Coverage Ledger`)** cho phép bấm vào từng đoạn văn bản nguồn xem nó đã sinh ra yêu cầu nào hoặc vì sao bị loại, kèm nút **Khoá Mốc Yêu cầu (`Lock Baseline`)** và nút **Xuất Gói Hồ sơ (`.zip` / `.md` / `.csv` / `.svg`)**.
-   - Bảng **Checklist Nền tảng** (`Web` / `Mobile` / `IoT` / `Shared`): hiển thị các chủ đề Đã phủ / Còn thiếu và nút đánh dấu *"Không áp dụng"* kèm lý do.
-3. **`RequirementsPage` (`/projects/:id/requirements`):**
-   - Bộ lọc đa chiều: Loại yêu cầu, Nền tảng, Mẫu EARS, Trạng thái, Nguồn gốc (`Explicit`/`Inferred`/`Assumption`), Chỉ xem ASR, Tìm kiếm từ khoá.
-   - Bố cục 2 cột (Master–Detail): bên trái là danh sách yêu cầu kèm điểm chất lượng INCOSE (`0–100`) và huy hiệu `OriginBadge`; bên phải là khung đối chiếu **Câu chuẩn hoá EARS** cạnh **Đoạn văn bản gốc được tô sáng**, tiêu chí `Given/When/Then`, nút **Xác nhận giá trị suy luận** (cho mục `inferred`), lịch sử phiên bản (`Diff` / `Revert`), cùng ngăn kéo **Hộp thư Câu hỏi Làm rõ (`S5`)** và **Bảng Thuật ngữ (`Glossary`)**.
-4. **`ArchitecturePage` (`/projects/:id/architecture`):**
-   - Nút **Tổng hợp / Cập nhật Kiến trúc từ Yêu cầu**; danh sách các thành phần C4 (`System`, `Container`, `Datastore`, `Device`) có gắn thẻ truy vết ngược tới các mã yêu cầu (`FR-*` / `NFR-*`) đã sinh ra chúng.
-   - Bảng **Đề xuất Công nghệ (`Tech Stack`)** theo từng tầng hiển thị điểm số, đánh đổi (`tradeoffs`), phương án thay thế (`alternatives`) và ngày cập nhật catalog.
-   - Thanh **Lệnh Kiến trúc Nhanh (0-token Command Bar)** hỗ trợ gõ lệnh tiếng Việt/Anh (VD: `thêm cache Redis cho API`).
-5. **`DiagramEditorPage` (`/diagrams/:id`):**
-   - Chuyển đổi nhanh giữa các góc nhìn (`Context`, `Container`, `Component`, `Sequence`, `ER`).
-   - Huy hiệu trạng thái chế độ nổi bật: **`Đồng bộ Mô hình (Model Mode)`** (xanh lá) vs **`Tách rời / Sửa tự do (Detached Mode)`** (vàng hổ phách kèm cảnh báo và nút *Khôi phục từ Mô hình*).
-   - Khung trái: **CodeMirror 6** sửa mã `.puml` (báo lỗi đúng dòng nếu sai cú pháp); Khung giữa: **SVG Canvas** có zoom/pan và tải ảnh `.svg`/`.png`/`.puml` (giữ ảnh hợp lệ gần nhất khi mã đang gõ dở bị lỗi); Khung phải: **AI Agent Sidebar** hiển thị bản xem trước SVG nháp của `ModelPatch` để bấm `Chấp nhận` hoặc `Từ chối`.
+### 3.2. Đặc tả Chức năng Từng Trang (Luồng 3 Bước Light Mode)
+1. **`ProjectsPage` (`/`):**
+   - Thẻ tổng quan hạn ngạch token trong ngày và danh sách dự án giao diện sáng màu.
+   - Modal tạo dự án mới (Web/Mobile/IoT, ngôn ngữ `VI/EN/Bilingual`, ràng buộc kỹ thuật) và nút **"Tạo Dự án mẫu Song ngữ"** điều hướng thẳng vào Bước 1.
+2. **`ProjectDetailPage` (`/projects/:id` — Bước 1: Tải tài liệu & Worker tự động):**
+   - Khu vực nạp liệu 2 tab: **Tải tệp lên** (`.pdf`, `.docx`, `.md`, `.txt`, `.eml`) và **Dán văn bản / Chuỗi Email**.
+   - Ngay sau khi tải tài liệu, hệ thống tự động đưa job vào **Worker nền (`S1 → S8`)** và hiển thị thanh tiến độ `RunProgressDrawer` theo thời gian thực qua SSE + nút chuyển sang Bước 2 (không hiển thị các tuỳ chọn chế độ chạy hay giai đoạn bắt đầu cho người dùng).
+   - Hiển thị thanh tiến độ **Sổ phủ (`Coverage Ledger`)** và danh sách tài liệu đã nạp.
+3. **`RequirementsPage` (`/projects/:id/requirements` — Bước 2: Rà soát, Gợi ý Mẫu & Xác nhận):**
+   - Bố cục 3 cột rõ ràng: Danh sách yêu cầu EARS bên trái, Khung đối chiếu chi tiết + đoạn nguồn trích dẫn + sửa/duyệt ở giữa, và **Cột Gợi ý từ Mẫu nền tảng** bên phải (sinh từ `checklist` với `suggested_statement`, nút `Thêm vào yêu cầu` 1-click và `Mark N/A`).
+   - Nút hành động chính **"Xác nhận yêu cầu & Sinh Thiết kế"** (`POST /projects/:id/confirm-requirements`) chốt mốc Baseline, tự động tổng hợp `ArchitectureModel` + Tech Stack và chuyển sang Bước 3.
+4. **`ArchitecturePage` (`/projects/:id/architecture` — Bước 3: Studio Đa sơ đồ & Tech Stack qua Chatbot):**
+   - Cho phép chuyển đổi mượt mà giữa **7 góc nhìn sơ đồ** (`Context`, `Container`, `Component`, `Sequence`, `ER`, `Deployment`, `Dataflow`), bảng **Đề xuất Công nghệ (`Tech Stack`)** có thể bấm chọn trực tiếp các phương án thay thế (`alternatives`), trình sửa mã `CodeMirror 6` bật/tắt tuỳ chọn, nút xuất hồ sơ `.zip`, và **Chatbot Trợ lý Kiến trúc** ở cột phải để ra lệnh vẽ/chuyển loại sơ đồ, thêm thành phần hoặc đổi Tech Stack trực tiếp qua hội thoại.
+5. **`DiagramEditorPage` (`/projects/:id/diagrams/:diagramId`):**
+   - Chế độ toàn màn hình để chỉnh sửa chuyên sâu từng mã `.puml` trên `CodeMirror 6` (`model` vs `detached`), hỗ trợ toàn bộ 7 loại sơ đồ và tích hợp cùng AI Chatbot Sidebar.
 
 ---
 
-## 4. Thực trạng Code Hiện tại & Lộ trình Triển khai
-
-### Trạng thái hiện tại (`~5%`)
-- Đã có cấu hình Vite (`vite.config.ts` proxy `/api` về `localhost:3001`), bộ định tuyến `App.tsx` và khung `client.ts` sơ khai (mới có 9 hàm, hàm `uploadDocument` đang lệch định dạng với API và chưa gắn JWT header).
-- Cả 5 tệp trong `src/pages/*.tsx` hiện chỉ chứa 3–5 dòng `<h1>...</h1>{/* TODO */}`.
-
-### Kế hoạch theo Phase
-- **Phase 1:**
-  - Cập nhật trước `src/api/client.ts` để sửa lỗi `uploadDocument` (gửi JSON Base64 chuẩn thay vì `FormData` trần) và gắn `Authorization: Bearer` header để các bài kiểm tra tích hợp API ↔ Client đồng bộ 100%.
-- **Phase 2 (Trọng tâm xây dựng toàn bộ `@srs-tool/web`):**
-  - Cài đặt `tailwindcss`, `@tailwindcss/vite` (hoặc PostCSS), `lucide-react`, `@codemirror/view`, `@codemirror/state`, `@codemirror/commands` *(nhớ chạy `pnpm add` với quyền ngoài sandbox trên Windows theo quy tắc môi trường)*.
-  - Hiện thực hoá đầy đủ hệ thống `I18nProvider` (`vi`/`en`), `AuthProvider`, `AppShell`, các component dùng chung và trọn vẹn cả 5 màn hình nghiệp vụ ở trên.
+## 4. Trạng thái Triển khai
+- **Hoàn thành (Phase 2 cập nhật Light Mode + Luồng 3 Bước + Chatbot Studio):** Đã cài đặt đầy đủ `AppShell` (stepper 3 bước sáng màu), `client.ts` (kèm `applyChecklistTemplate`, `confirmRequirements`, `diagrams.getByView`, `agent.sendMessage` hỗ trợ chuyển góc nhìn & `auto_apply`), `I18nProvider` (`VI/EN`), các component Light Mode (`CodeMirrorPuml`, `RunProgressDrawer`, `AgentPatchSidebar`, `CoverageBar`, `ClarificationInbox`, `OriginBadge`, `VersionDiffModal`) và cả 5 trang React.
 
 ---
 

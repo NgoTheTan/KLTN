@@ -192,6 +192,15 @@ export interface SegmentRecord {
   }>;
 }
 
+export type DiagramViewType =
+  | 'context'
+  | 'container'
+  | 'component'
+  | 'deployment'
+  | 'sequence'
+  | 'dataflow'
+  | 'er';
+
 export interface ChecklistItemStatus {
   id: string;
   platform: string;
@@ -203,6 +212,9 @@ export interface ChecklistItemStatus {
   status: 'covered' | 'mentioned' | 'missing' | 'not_applicable';
   matchedRequirementId?: string;
   reason?: string;
+  suggested_statement?: string;
+  suggested_priority?: 'must' | 'should';
+  default_metric?: string;
 }
 
 export interface DocumentRecord {
@@ -391,6 +403,9 @@ export interface AgentPatchProposal {
   patch: ModelPatch;
   preview_puml: string;
   preview_svg?: string;
+  suggested_diagram_type?: DiagramViewType;
+  new_version?: number;
+  applied_model?: ArchitectureModel;
 }
 
 export interface ExportRecord {
@@ -456,6 +471,24 @@ export const api = {
         `/projects/${id}/lock-baseline`,
         { method: 'POST' },
       ),
+    applyChecklistTemplate: (
+      id: string,
+      itemId: string,
+      input?: { statement?: string; priority?: 'must' | 'should' },
+    ) =>
+      request<RequirementRecord>(`/projects/${id}/checklist/${itemId}/apply-template`, {
+        method: 'POST',
+        body: JSON.stringify(input ?? {}),
+      }),
+    confirmRequirements: (id: string) =>
+      request<{
+        project_id: string;
+        status: 'baseline_locked';
+        locked_requirements: number;
+        locked_at: string;
+        coverage: CoverageReport;
+        architecture: ArchitectureModel;
+      }>(`/projects/${id}/confirm-requirements`, { method: 'POST' }),
 
     listDocuments: (id: string) => request<DocumentRecord[]>(`/projects/${id}/documents`),
     uploadDocument: async (
@@ -559,7 +592,10 @@ export const api = {
   },
 
   diagrams: {
-    listByModel: (modelId: string) => request<DiagramSummary[]>(`/models/${modelId}/diagrams`),
+    listByModel: (modelId: string, extended = false) =>
+      request<DiagramSummary[]>(`/models/${modelId}/diagrams${extended ? '?extended=true' : ''}`),
+    getByView: (modelId: string, viewType: DiagramViewType, format: 'json' | 'puml' = 'json') =>
+      request<DiagramDetail>(`/models/${modelId}/views/${viewType}?format=${format}`),
     get: (id: string, format: 'json' | 'puml' = 'json') =>
       request<DiagramDetail>(`/diagrams/${id}?format=${format}`),
     updatePuml: (id: string, puml: string) =>
@@ -585,10 +621,14 @@ export const api = {
         body: JSON.stringify({ projectId }),
       }),
     getSession: (sessionId: string) => request<AgentSessionDetail>(`/agent/sessions/${sessionId}`),
-    sendMessage: (sessionId: string, message: string) =>
+    sendMessage: (
+      sessionId: string,
+      message: string,
+      options?: { auto_apply?: boolean; active_view?: DiagramViewType },
+    ) =>
       request<AgentPatchProposal>(`/agent/sessions/${sessionId}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ message }),
+        body: JSON.stringify({ message, ...options }),
       }),
     acceptPatch: (patchId: string) =>
       request<{ patch_id: string; status: string; model_id: string; new_version: number; model: ArchitectureModel }>(
