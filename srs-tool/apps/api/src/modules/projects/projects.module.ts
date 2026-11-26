@@ -4,9 +4,10 @@ import { ProjectsService } from './projects.service';
 import { SseService } from './sse.service';
 import { UsageModule } from '../usage/usage.module';
 import { AuthModule } from '../auth/auth.module';
+import { ArchitectureModule } from '../architecture/architecture.module';
 
 @Module({
-  imports: [UsageModule, AuthModule],
+  imports: [UsageModule, AuthModule, ArchitectureModule],
   controllers: [ProjectsController],
   providers: [ProjectsService, SseService],
   exports: [ProjectsService, SseService],

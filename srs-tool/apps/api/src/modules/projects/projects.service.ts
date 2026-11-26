@@ -5,6 +5,7 @@ import {
   ConflictException,
   BadRequestException,
   Inject,
+  Optional,
   Logger,
   OnModuleInit,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import {
   documents,
   segments,
   requirements,
+  requirementVersions,
   requirementSources,
   issues,
   questions,
@@ -23,8 +25,11 @@ import {
 import { eq, and, asc, desc, inArray, ne } from 'drizzle-orm';
 import { QueuePort } from '../../ports';
 import { UsageService } from '../usage/usage.service';
+import { ArchitectureService } from '../architecture/architecture.service';
 import { SseService } from './sse.service';
-import { loadCombinedChecklist } from '@srs-tool/knowledge';
+import { loadCombinedChecklist, loadPlatformDefaults } from '@srs-tool/knowledge';
+import { RequirementCodeAllocator } from '@srs-tool/pipeline';
+import type { Language } from '@srs-tool/schemas';
 import * as crypto from 'crypto';
 
 export interface CreateProjectDto {
@@ -45,6 +50,9 @@ export interface PlatformChecklistItem {
   status: 'covered' | 'mentioned' | 'missing' | 'not_applicable';
   matchedRequirementId?: string;
   reason?: string;
+  suggested_statement?: string;
+  suggested_priority?: 'must' | 'should';
+  default_metric?: string;
 }
 
 @Injectable()
@@ -56,6 +64,7 @@ export class ProjectsService implements OnModuleInit {
     @Inject('QUEUE_PORT') private readonly queue: QueuePort,
     private readonly usageService: UsageService,
     private readonly sseService: SseService,
+    @Optional() private readonly archService?: ArchitectureService,
   ) {}
 
   onModuleInit() {
@@ -342,7 +351,9 @@ export class ProjectsService implements OnModuleInit {
   async getChecklist(projectId: string): Promise<PlatformChecklistItem[]> {
     const project = await this.findOne(projectId);
     const platforms: string[] = project.platforms || ['web'];
+    const lang: Language = (project.outputLanguage as Language) || 'vi';
     const checklistItems = loadCombinedChecklist(platforms);
+    const defaults = loadPlatformDefaults(platforms);
 
     let reqs: any[] = [];
     let segs: any[] = [];
@@ -371,9 +382,11 @@ export class ProjectsService implements OnModuleInit {
     }
 
     return checklistItems.map((item) => {
+      const suggestion = this.buildTemplateSuggestion(item, lang, defaults);
       if (dismissedIssues.has(item.id)) {
         return {
           ...item,
+          ...suggestion,
           status: 'not_applicable' as const,
           reason: dismissedIssues.get(item.id),
         };
@@ -383,11 +396,12 @@ export class ProjectsService implements OnModuleInit {
 
       // 1. Check against extracted/normalized requirements
       for (const req of reqs) {
-        if (req.status === 'rejected') continue;
+        if (req.status === 'rejected' || req.status === 'merged') continue;
         const text = `${req.statement || ''} ${req.statementOriginal || ''}`.toLowerCase();
         if (allKeywords.some((kw) => text.includes(kw))) {
           return {
             ...item,
+            ...suggestion,
             status: 'covered' as const,
             matchedRequirementId: req.id,
           };
@@ -400,6 +414,7 @@ export class ProjectsService implements OnModuleInit {
         if (allKeywords.some((kw) => text.includes(kw))) {
           return {
             ...item,
+            ...suggestion,
             status: 'mentioned' as const,
           };
         }
@@ -408,9 +423,207 @@ export class ProjectsService implements OnModuleInit {
       // 3. Missing
       return {
         ...item,
+        ...suggestion,
         status: 'missing' as const,
       };
     });
+  }
+
+  /**
+   * POST /projects/:id/checklist/:itemId/apply-template — Create a confirmed template requirement from checklist suggestion.
+   */
+  async applyTemplateSuggestion(
+    projectId: string,
+    itemId: string,
+    customStatement?: string,
+    priority?: 'must' | 'should',
+  ) {
+    const checklist = await this.getChecklist(projectId);
+    const cleanId = itemId.replace(/^CHECKLIST[-:]/i, '');
+    const item = checklist.find((c) => c.id === cleanId);
+    if (!item) {
+      throw new NotFoundException(`Checklist template '${itemId}' not found for project platforms`);
+    }
+
+    const project = await this.findOne(projectId);
+    const lang: Language = (project.outputLanguage as Language) || 'vi';
+    const statement = customStatement?.trim() || item.suggested_statement || item.topic[lang];
+    const reqId = crypto.randomUUID();
+    const now = new Date();
+    const isFunctional = item.quality === 'functionality';
+    const reqType = isFunctional ? 'functional' : 'non-functional';
+
+    // Allocate sequential code
+    let existingCodes: string[] = [];
+    if (this.dbService.isConnected && this.dbService.db) {
+      const existing = await this.dbService.db
+        .select({ code: requirements.code })
+        .from(requirements)
+        .where(eq(requirements.projectId, projectId));
+      existingCodes = existing.map((e) => e.code);
+    } else {
+      existingCodes = Array.from(this.dbService.memRequirements.values())
+        .filter((r) => r.projectId === projectId)
+        .map((r) => r.code);
+    }
+    const allocator = new RequirementCodeAllocator(existingCodes.filter((c) => !c.startsWith('TMP-')));
+    const targetPlatforms = item.platform === 'shared' ? project.platforms || ['web'] : [item.platform];
+    const code = allocator.next(reqType, targetPlatforms, statement);
+
+    const record = {
+      id: reqId,
+      projectId,
+      code,
+      type: reqType,
+      platforms: targetPlatforms,
+      earsPattern: 'ubiquitous',
+      statement,
+      statementOriginal: `[Template: ${item.topic[lang]}] ${statement}`,
+      language: lang,
+      rationale:
+        lang === 'vi'
+          ? `Bổ sung từ mẫu khuyến nghị nền tảng ${item.platform.toUpperCase()} (${item.topic.vi}).`
+          : `Added from ${item.platform.toUpperCase()} platform template (${item.topic.en}).`,
+      acceptanceCriteria:
+        lang === 'vi'
+          ? `Given hệ thống đang vận hành bình thường\nWhen kiểm tra tiêu chí "${item.topic.vi}"\nThen hệ thống phải đáp ứng: ${statement}`
+          : `Given the system is operational\nWhen verifying "${item.topic.en}"\nThen ${statement}`,
+      verificationMethod: 'test',
+      priority: priority || item.suggested_priority || (item.level === 'required' ? 'must' : 'should'),
+      metric: item.default_metric ? { response_measure: item.default_metric } : null,
+      isAsr: ['performance', 'security', 'reliability', 'scalability', 'efficiency'].includes(item.quality),
+      origin: 'inferred',
+      status: 'approved',
+      qualityScore: 95,
+      issues: [],
+      resolvedBy: 'rule',
+      confidence: 1.0,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (this.dbService.isConnected && this.dbService.db) {
+      await this.dbService.db.insert(requirements).values(record);
+      await this.dbService.db.insert(requirementVersions).values({
+        requirementId: reqId,
+        version: 1,
+        snapshot: record as unknown as Record<string, unknown>,
+        changedBy: 'template_suggestion',
+      });
+    } else {
+      this.dbService.memRequirements.set(reqId, record);
+      this.dbService.memRequirementVersions.set(reqId, [
+        {
+          id: crypto.randomUUID(),
+          requirementId: reqId,
+          version: 1,
+          snapshot: record,
+          changedBy: 'template_suggestion',
+          createdAt: now,
+        },
+      ]);
+    }
+
+    return record;
+  }
+  }
+
+  /**
+   * POST /projects/:id/checklist/:itemId/apply-template — Create a confirmed template requirement from checklist suggestion.
+   */
+  async applyTemplateSuggestion(
+    projectId: string,
+    itemId: string,
+    customStatement?: string,
+    priority?: 'must' | 'should',
+  ) {
+    const checklist = await this.getChecklist(projectId);
+    const cleanId = itemId.replace(/^CHECKLIST[-:]/i, '');
+    const item = checklist.find((c) => c.id === cleanId);
+    if (!item) {
+      throw new NotFoundException(`Checklist template '${itemId}' not found for project platforms`);
+    }
+
+    const project = await this.findOne(projectId);
+    const lang: Language = (project.outputLanguage as Language) || 'vi';
+    const statement = customStatement?.trim() || item.suggested_statement || item.topic[lang];
+    const reqId = crypto.randomUUID();
+    const now = new Date();
+    const isFunctional = item.quality === 'functionality';
+    const reqType = isFunctional ? 'functional' : 'non-functional';
+
+    // Allocate sequential code
+    let existingCodes: string[] = [];
+    if (this.dbService.isConnected && this.dbService.db) {
+      const existing = await this.dbService.db
+        .select({ code: requirements.code })
+        .from(requirements)
+        .where(eq(requirements.projectId, projectId));
+      existingCodes = existing.map((e) => e.code);
+    } else {
+      existingCodes = Array.from(this.dbService.memRequirements.values())
+        .filter((r) => r.projectId === projectId)
+        .map((r) => r.code);
+    }
+    const allocator = new RequirementCodeAllocator(existingCodes.filter((c) => !c.startsWith('TMP-')));
+    const targetPlatforms = item.platform === 'shared' ? project.platforms || ['web'] : [item.platform];
+    const code = allocator.next(reqType, targetPlatforms, statement);
+
+    const record = {
+      id: reqId,
+      projectId,
+      code,
+      type: reqType,
+      platforms: targetPlatforms,
+      earsPattern: 'ubiquitous',
+      statement,
+      statementOriginal: `[Template: ${item.topic[lang]}] ${statement}`,
+      language: lang,
+      rationale:
+        lang === 'vi'
+          ? `Bổ sung từ mẫu khuyến nghị nền tảng ${item.platform.toUpperCase()} (${item.topic.vi}).`
+          : `Added from ${item.platform.toUpperCase()} platform template (${item.topic.en}).`,
+      acceptanceCriteria:
+        lang === 'vi'
+          ? `Given hệ thống đang vận hành bình thường\nWhen kiểm tra tiêu chí "${item.topic.vi}"\nThen hệ thống phải đáp ứng: ${statement}`
+          : `Given the system is operational\nWhen verifying "${item.topic.en}"\nThen ${statement}`,
+      verificationMethod: 'test',
+      priority: priority || item.suggested_priority || (item.level === 'required' ? 'must' : 'should'),
+      metric: item.default_metric ? { response_measure: item.default_metric } : null,
+      isAsr: ['performance', 'security', 'reliability', 'scalability', 'efficiency'].includes(item.quality),
+      origin: 'inferred',
+      status: 'approved',
+      qualityScore: 95,
+      issues: [],
+      resolvedBy: 'rule',
+      confidence: 1.0,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (this.dbService.isConnected && this.dbService.db) {
+      await this.dbService.db.insert(requirements).values(record);
+      await this.dbService.db.insert(requirementVersions).values({
+        requirementId: reqId,
+        version: 1,
+        snapshot: record as unknown as Record<string, unknown>,
+        changedBy: 'template_suggestion',
+      });
+    } else {
+      this.dbService.memRequirements.set(reqId, record);
+      this.dbService.memRequirementVersions.set(reqId, [
+        {
+          id: crypto.randomUUID(),
+          requirementId: reqId,
+          version: 1,
+          snapshot: record,
+          changedBy: 'template_suggestion',
+          createdAt: now,
+        },
+      ]);
+    }
+
+    return record;
   }
 
   /**
@@ -583,6 +796,79 @@ export class ProjectsService implements OnModuleInit {
       locked_requirements: activeReqs.length,
       locked_at: now.toISOString(),
       coverage,
+    };
+  }
+
+  /**
+   * POST /projects/:id/confirm-requirements — Simplified 1-click confirmation flow:
+   * Approves active/inferred requirements, resolves uncovered segments & pending questions,
+   * locks baseline, and synthesizes initial Architecture Model + Tech Stack for Step 3.
+   */
+  async confirmAllRequirements(projectId: string, requesterId?: string) {
+    const project = await this.findOne(projectId, requesterId);
+    const now = new Date();
+
+    if (this.dbService.isConnected && this.dbService.db) {
+      const segs = await this.dbService.db.select().from(segments).where(eq(segments.projectId, projectId));
+      const sources =
+        segs.length > 0
+          ? await this.dbService.db
+              .select()
+              .from(requirementSources)
+              .where(inArray(requirementSources.segmentId, segs.map((s) => s.id)))
+          : [];
+      const mappedSegIds = new Set(sources.map((s) => s.segmentId));
+      for (const seg of segs) {
+        if (seg.coverageStatus === 'unmapped' || seg.coverageStatus === 'unresolved') {
+          await this.dbService.db
+            .update(segments)
+            .set({ coverageStatus: mappedSegIds.has(seg.id) ? 'mapped' : 'not_requirement' })
+            .where(eq(segments.id, seg.id));
+        }
+      }
+
+      await this.dbService.db
+        .update(questions)
+        .set({ status: 'skipped' })
+        .where(and(eq(questions.projectId, projectId), eq(questions.status, 'pending')));
+
+      await this.dbService.db
+        .update(requirements)
+        .set({ status: 'approved', updatedAt: now })
+        .where(and(eq(requirements.projectId, projectId), ne(requirements.status, 'rejected')));
+    } else {
+      const mappedSegIds = new Set<string>();
+      for (const links of this.dbService.memRequirementSources.values()) {
+        for (const l of links) mappedSegIds.add(l.segmentId);
+      }
+      for (const seg of this.dbService.memSegments.values()) {
+        if (seg.projectId === projectId && (seg.coverageStatus === 'unmapped' || seg.coverageStatus === 'unresolved')) {
+          seg.coverageStatus = mappedSegIds.has(seg.id) ? 'mapped' : 'not_requirement';
+        }
+      }
+      for (const q of this.dbService.memQuestions.values()) {
+        if (q.projectId === projectId && q.status === 'pending') {
+          q.status = 'skipped';
+        }
+      }
+      for (const r of this.dbService.memRequirements.values()) {
+        if (r.projectId === projectId && r.status !== 'rejected') {
+          r.status = 'approved';
+          r.updatedAt = now;
+        }
+      }
+    }
+
+    const lockResult = await this.lockBaseline(projectId, requesterId);
+    let architecture: any = null;
+    if (this.archService) {
+      architecture = await this.archService.synthesizeArchitecture(projectId);
+    }
+
+    return {
+      ...lockResult,
+      project_id: project.id,
+      architecture,
     };
   }
 
@@ -762,5 +1048,140 @@ export class ProjectsService implements OnModuleInit {
    */
   getRunEventStream(runId: string) {
     return this.sseService.getEventStream(runId);
+  }
+  /**
+   * Generates a concrete, measurable requirement suggestion from platform YAML profile defaults.
+   */
+  private buildTemplateSuggestion(
+    item: { id: string; platform: string; topic: { vi: string; en: string }; quality: string; level: string },
+    lang: Language,
+    defaults: Record<string, string | number | boolean>,
+  ): {
+    suggested_statement: string;
+    suggested_priority: 'must' | 'should';
+    default_metric?: string;
+  } {
+    const suggested_priority = item.level === 'required' ? 'must' : 'should';
+    const viMap: Record<string, { stmt: string; metric: string }> = {
+      'web-browser': {
+        stmt: 'Hệ thống phải hỗ trợ hiển thị responsive trên Google Chrome, Firefox, Edge, Safari phiên bản mới nhất (>= 120) trên desktop và tablet.',
+        metric: 'Chrome/Edge/Safari/Firefox >= 120',
+      },
+      'web-perf': {
+        stmt: `Hệ thống phải tải trang và phản hồi các yêu cầu API chính trong thời gian tối đa ${defaults['response_time_p95_ms'] ?? 200}ms ở bách phân vị p95.`,
+        metric: `p95 <= ${defaults['response_time_p95_ms'] ?? 200}ms`,
+      },
+      'web-load': {
+        stmt: `Hệ thống phải đáp ứng tối thiểu ${defaults['max_concurrent_users'] ?? 1000} người dùng truy cập đồng thời mà không suy giảm quá 10% độ trễ.`,
+        metric: `>= ${defaults['max_concurrent_users'] ?? 1000} concurrent users`,
+      },
+      'web-auth': {
+        stmt: `Khi người dùng đăng nhập, hệ thống phải xác thực qua OAuth 2.0 / JWT và tự động kết thúc phiên không hoạt động sau ${defaults['session_timeout_min'] ?? 30} phút.`,
+        metric: `Session timeout = ${defaults['session_timeout_min'] ?? 30} min`,
+      },
+      'web-authz': {
+        stmt: 'Hệ thống phải áp dụng kiểm soát truy cập theo vai trò (RBAC) và từ chối mọi thao tác vượt quyền với mã HTTP 403.',
+        metric: '100% endpoint kiểm tra RBAC',
+      },
+      'web-avail': {
+        stmt: `Hệ thống phải duy trì mức khả dụng tối thiểu ${defaults['availability_pct'] ?? 99.9}% mỗi tháng ngoài khung giờ bảo trì định kỳ.`,
+        metric: `SLA >= ${defaults['availability_pct'] ?? 99.9}%`,
+      },
+      'web-a11y': {
+        stmt: 'Giao diện Web phải tuân thủ chuẩn truy cập WCAG 2.1 mức AA và hỗ trợ điều hướng đầy đủ bằng bàn phím.',
+        metric: 'WCAG 2.1 AA',
+      },
+      'web-i18n': {
+        stmt: 'Hệ thống phải hỗ trợ song ngữ Tiếng Việt và Tiếng Anh theo múi giờ chuẩn UTC+7 cho toàn bộ giao diện và tài liệu xuất.',
+        metric: 'vi / en (UTC+7)',
+      },
+      'shared-backup': {
+        stmt: `Hệ thống phải sao lưu cơ sở dữ liệu tự động hàng ngày với mục tiêu RPO <= ${defaults['backup_rpo_hours'] ?? 24} giờ và RTO <= ${defaults['backup_rto_hours'] ?? 4} giờ.`,
+        metric: `RPO <= ${defaults['backup_rpo_hours'] ?? 24}h, RTO <= ${defaults['backup_rto_hours'] ?? 4}h`,
+      },
+      'shared-audit': {
+        stmt: `Hệ thống phải ghi nhật ký kiểm toán mọi thao tác thay đổi dữ liệu nhạy cảm và lưu trữ tối thiểu ${defaults['audit_retention_days'] ?? 90} ngày.`,
+        metric: `Retention >= ${defaults['audit_retention_days'] ?? 90} ngày`,
+      },
+      'shared-privacy': {
+        stmt: 'Hệ thống phải mã hoá toàn bộ lưu lượng truyền tải bằng TLS 1.3 và mã hoá dữ liệu nhạy cảm khi lưu trữ bằng AES-256.',
+        metric: 'TLS 1.3 + AES-256',
+      },
+      'shared-ratelimit': {
+        stmt: `Hệ thống phải giới hạn tần suất tối đa ${defaults['rate_limit_rpm'] ?? 60} yêu cầu/phút cho mỗi người dùng hoặc địa chỉ IP nhằm chống lạm dụng.`,
+        metric: `${defaults['rate_limit_rpm'] ?? 60} req/phút`,
+      },
+      'mob-platform': {
+        stmt: `Ứng dụng di động phải hỗ trợ iOS từ phiên bản ${defaults['min_ios_version'] ?? '16.0'} và Android từ API ${defaults['min_android_api'] ?? 26} trở lên.`,
+        metric: `iOS >= ${defaults['min_ios_version'] ?? '16.0'}, Android API >= ${defaults['min_android_api'] ?? 26}`,
+      },
+      'mob-offline': {
+        stmt: `Khi mất kết nối mạng, ứng dụng phải lưu đệm dữ liệu thao tác cục bộ trong tối đa ${defaults['offline_cache_days'] ?? 7} ngày và tự động đồng bộ khi có mạng lại.`,
+        metric: `Offline cache >= ${defaults['offline_cache_days'] ?? 7} ngày`,
+      },
+      'mob-startup': {
+        stmt: `Ứng dụng di động phải hoàn tất khởi động nguội (cold start) trong thời gian tối đa ${defaults['startup_time_cold_ms'] ?? 2000}ms.`,
+        metric: `Cold start <= ${defaults['startup_time_cold_ms'] ?? 2000}ms`,
+      },
+      'iot-protocol': {
+        stmt: 'Thiết bị IoT phải giao tiếp với hệ thống qua giao thức MQTT over TLS (cổng 8883) với cơ chế QoS 1.',
+        metric: 'MQTT/TLS + QoS 1',
+      },
+      'iot-connectivity': {
+        stmt: `Khi mất kết nối mạng, thiết bị IoT phải lưu đệm bản tin telemetry trong bộ nhớ tối thiểu ${defaults['reconnect_buffer_minutes'] ?? 30} phút và gửi bù theo thứ tự thời gian.`,
+        metric: `Buffer >= ${defaults['reconnect_buffer_minutes'] ?? 30} phút`,
+      },
+      'iot-ota': {
+        stmt: `Hệ thống phải hỗ trợ cập nhật firmware OTA có chữ ký số và tự động rollback nếu thiết bị không phản hồi sau ${defaults['ota_rollback_timeout_s'] ?? 300} giây.`,
+        metric: `Rollback <= ${defaults['ota_rollback_timeout_s'] ?? 300}s`,
+      },
+    };
+
+    const enMap: Record<string, { stmt: string; metric: string }> = {
+      'web-perf': {
+        stmt: `The system shall respond to primary API requests and load pages within ${defaults['response_time_p95_ms'] ?? 200}ms at the 95th percentile.`,
+        metric: `p95 <= ${defaults['response_time_p95_ms'] ?? 200}ms`,
+      },
+      'web-load': {
+        stmt: `The system shall support at least ${defaults['max_concurrent_users'] ?? 1000} concurrent users with less than 10% latency degradation.`,
+        metric: `>= ${defaults['max_concurrent_users'] ?? 1000} concurrent users`,
+      },
+      'web-auth': {
+        stmt: `When a user logs in, the system shall authenticate via OAuth 2.0 / JWT and expire idle sessions after ${defaults['session_timeout_min'] ?? 30} minutes.`,
+        metric: `Session timeout = ${defaults['session_timeout_min'] ?? 30} min`,
+      },
+      'web-avail': {
+        stmt: `The system shall maintain at least ${defaults['availability_pct'] ?? 99.9}% monthly availability outside scheduled maintenance windows.`,
+        metric: `SLA >= ${defaults['availability_pct'] ?? 99.9}%`,
+      },
+      'shared-backup': {
+        stmt: `The system shall perform automated daily backups achieving RPO <= ${defaults['backup_rpo_hours'] ?? 24} hours and RTO <= ${defaults['backup_rto_hours'] ?? 4} hours.`,
+        metric: `RPO <= ${defaults['backup_rpo_hours'] ?? 24}h, RTO <= ${defaults['backup_rto_hours'] ?? 4}h`,
+      },
+      'shared-ratelimit': {
+        stmt: `The system shall enforce a rate limit of ${defaults['rate_limit_rpm'] ?? 60} requests per minute per user or IP address.`,
+        metric: `${defaults['rate_limit_rpm'] ?? 60} rpm`,
+      },
+    };
+
+    if (lang === 'en') {
+      const hit = enMap[item.id];
+      return {
+        suggested_statement:
+          hit?.stmt ??
+          `The system shall enforce ${item.topic.en.toLowerCase()} standards aligned with the ${item.platform} ${item.quality} baseline.`,
+        suggested_priority,
+        default_metric: hit?.metric,
+      };
+    }
+
+    const hitVi = viMap[item.id];
+    return {
+      suggested_statement:
+        hitVi?.stmt ??
+        `Hệ thống phải đáp ứng tiêu chí "${item.topic.vi}" cho nền tảng ${item.platform.toUpperCase()} (${item.quality}).`,
+      suggested_priority,
+      default_metric: hitVi?.metric,
+    };
   }
 }

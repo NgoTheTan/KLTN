@@ -108,6 +108,27 @@ export class ProjectsController {
   }
 
   /**
+   * POST /projects/:id/checklist/:itemId/apply-template — Apply template suggestion to create a requirement.
+   */
+  @Post('projects/:id/checklist/:itemId/apply-template')
+  applyChecklistTemplate(
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() body: { statement?: string; priority?: 'must' | 'should' },
+  ) {
+    return this.projectsService.applyTemplateSuggestion(id, itemId, body?.statement, body?.priority);
+  }
+
+  /**
+   * POST /projects/:id/confirm-requirements — Simplified 1-click confirmation:
+   * resolves coverage gaps, locks requirement baseline, and synthesizes architecture + tech stack.
+   */
+  @Post('projects/:id/confirm-requirements')
+  confirmRequirements(@Param('id') id: string, @Req() req: any) {
+    return this.projectsService.confirmAllRequirements(id, req.user?.id);
+  }
+
+  /**
    * POST /projects/:id/lock-baseline — Lock requirement baseline after 100% coverage & confirmation gate.
    */
   @Post('projects/:id/lock-baseline')

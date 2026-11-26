@@ -1,3 +1,6 @@
+| `GET /projects/:id/checklist` | `id: UUID` | `ChecklistItemStatus[]` | Nạp trực tiếp từ `loadCombinedChecklist(project.platforms)` + `loadPlatformDefaults(project.platforms)` của `@srs-tool/knowledge`, đính kèm `suggested_statement`, `suggested_priority`, `default_metric` để UI gợi ý 1-click ở Bước 2. |
+| `POST /projects/:id/checklist/:itemId/apply-template` | `{ statement?: string, priority?: 'must'\|'should' }` | `Requirement` (`201`) | Chuyển mục gợi ý từ mẫu nền tảng thành yêu cầu chính thức cho dự án (có gắn `userConfirmed: true`). |
+| `POST /projects/:id/confirm-requirements` | — | `{ project_id, status: 'baseline_locked', locked_requirements, architecture }` | Quy trình 1-click Bước 2: đánh dấu các đoạn phủ còn lại, bỏ qua câu hỏi treo thành giả định, xác nhận hàng loạt yêu cầu `inferred`, khoá Baseline và tự động gọi `ArchitectureService.synthesizeArchitecture` sang Bước 3. |
 # Đặc tả Tính năng: Quản lý Dự án, Sổ phủ, Checklist & Tiến trình Chạy (`apps/api/src/modules/projects`)
 
 ## 1. Mục tiêu & Mã Yêu cầu Liên quan
