@@ -1437,9 +1437,158 @@ export class ProjectsService implements OnModuleInit, OnModuleDestroy {
       await emitProgress('running', 50, 'S3');
       if (this.isDestroyed) return;
 
-      await emitProgress('succeeded', 100, 'S3');
-      this.logger.log(`In-process worker completed S1-S3 for run ${runId} (project=${projectId}, reqs=${createdReqs.length})`);
+      // S4 & S5: Issue Detection + Question Builder
+      const checklist = loadCombinedChecklist(platforms) as ChecklistTopic[];
+      const issueRes =
+        createdReqs.length > 0
+          ? runIssueDetection(
+              createdReqs.map((r) => ({
+                id: r.id,
+                text: r.statement,
+                language: r.language as Language,
+                platforms: r.platforms as Platform[],
+              })),
+              { checklist, outputLanguage },
+            )
+          : { perRequirement: [], conflicts: [], gaps: [] };
 
+      const builtIssues: IssueForQuestion[] = [];
+      for (const pr of issueRes.perRequirement) {
+        const req = this.dbService.memRequirements.get(pr.candidateId);
+        if (req) {
+          req.qualityScore = pr.qualityScore;
+          req.issues = pr.issues.map((i) => i.rule_id);
+        }
+        for (const iss of pr.issues) {
+          const issId = crypto.randomUUID();
+          if (!this.dbService.isConnected) {
+            this.dbService.memIssues.set(issId, {
+              id: issId,
+              projectId,
+              requirementId: pr.candidateId,
+              kind: iss.kind,
+              ruleId: iss.rule_id,
+              severity: iss.severity,
+              status: 'open',
+              reason: iss.message,
+              createdAt: new Date(),
+            });
+          }
+          builtIssues.push({
+            issue_id: issId,
+            rule_id: iss.rule_id,
+            kind: iss.kind,
+            severity: iss.severity,
+            message: iss.message,
+            requirement_text: req?.statement ?? '',
+          });
+        }
+      }
+
+      if (builtIssues.length > 0 && !this.dbService.isConnected) {
+        const qs = runQuestionBuilding(builtIssues, {
+          outputLanguage,
+          platformDefaults: loadPlatformDefaults(platforms),
+        });
+        for (const q of qs) {
+          this.dbService.memQuestions.set(q.id, {
+            id: q.id,
+            projectId,
+            issueId: q.issue_id,
+            topicGroup: q.topic_group,
+            ruleId: q.rule_id,
+            text: q.text,
+            proposedValue: q.proposed_value ?? null,
+            status: 'pending',
+            createdAt: new Date(),
+          });
+        }
+      }
+      await emitProgress('running', 68, 'S5');
+      if (this.isDestroyed) return;
+
+      // S6: Normalize EARS & Acceptance Criteria
+      if (createdReqs.length > 0) {
+        const normalized = await runNormalization(
+          createdReqs.map((r) => ({ id: r.id, text: r.statement, language: r.language as Language })),
+          { runId, router },
+        );
+        for (const item of normalized) {
+          const req = this.dbService.memRequirements.get(item.id);
+          if (!req || !item.normalization) continue;
+          req.statement = item.normalization.statement;
+          req.earsPattern = item.normalization.ears_pattern;
+          req.priority = item.normalization.priority;
+          req.rationale = item.normalization.rationale ?? req.rationale;
+          req.metric = item.normalization.metric ?? req.metric;
+          req.acceptanceCriteria = item.normalization.acceptance_criteria;
+          req.verificationMethod = item.normalization.verification_method;
+          if (req.status !== 'needs_clarification') req.status = 'normalized';
+          req.updatedAt = new Date();
+        }
+      }
+      await emitProgress('running', 84, 'S6');
+      if (this.isDestroyed) return;
+
+      // S7 & S8: Merge & Preservation Audit
+      if (createdReqs.length > 1) {
+        const mergeRes = await runMergeAndReduce(
+          createdReqs.map((r) => ({
+            id: r.id,
+            text: r.statement,
+            language: r.language as Language,
+            type: r.type,
+            qualityScore: r.qualityScore,
+          })),
+          { runId, router },
+        );
+        for (const grp of mergeRes.autoMerges) {
+          const primaryLinks = this.dbService.memRequirementSources.get(grp.primaryId) ?? [];
+          for (const dupId of grp.duplicateIds) {
+            const dupLinks = this.dbService.memRequirementSources.get(dupId) ?? [];
+            this.dbService.memRequirementSources.set(grp.primaryId, [...primaryLinks, ...dupLinks]);
+            const dupReq = this.dbService.memRequirements.get(dupId);
+            if (dupReq) {
+              dupReq.status = 'merged';
+              dupReq.rationale = `Merged into ${grp.primaryId}: ${grp.reason}`;
+            }
+          }
+        }
+      }
+
+      if (createdReqs.length > 0) {
+        const activeReqs = createdReqs.filter((r) => r.status !== 'merged');
+        const audit = await runCoverageAndPreservation(
+          activeReqs.map((r) => ({
+            id: r.id,
+            originalText: r.statementOriginal,
+            normalizedText: r.statement,
+            language: r.language as Language,
+          })),
+          allSegs.map((s) => ({
+            id: s.id,
+            document_id: s.documentId,
+            ordinal: s.ordinal,
+            text: s.text,
+            locator: s.locator ?? {},
+            language: (s.language || 'vi') as Language,
+            coverage_status: s.coverageStatus,
+            resolved_by: s.resolvedBy ?? 'rule',
+          })),
+          { runId, router },
+        );
+        for (const fail of audit.failedPreservation) {
+          const req = this.dbService.memRequirements.get(fail.requirement_id);
+          if (req) {
+            req.statement = req.statementOriginal;
+            req.status = 'needs_clarification';
+            req.issues = [...new Set([...(req.issues ?? []), 'PRESERVATION-001'])];
+          }
+        }
+      }
+
+      await emitProgress('succeeded', 100, 'S8');
+      this.logger.log(`In-process worker completed run ${runId} for project=${projectId} (reqs=${createdReqs.length})`);
     } catch (err: any) {
       this.logger.error(`In-process worker failed run ${runId}: ${err?.message ?? err}`);
       await emitProgress('failed', 0, 'ERROR', err?.message ?? 'Worker failed');

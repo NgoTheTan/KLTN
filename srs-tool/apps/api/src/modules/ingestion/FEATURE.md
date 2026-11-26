@@ -23,7 +23,7 @@
 
 | Phương thức & Đường dẫn | Payload Hỗ trợ | Response Chuẩn | Quy tắc Kiểm tra |
 | :--- | :--- | :--- | :--- |
-| `POST /projects/:projectId/documents` | JSON `{ contentBase64, filename, mimeType, kind? }` **HOẶC** `{ text, filename?, kind? }` *(hỗ trợ thêm `multipart/form-data` nếu gửi trực tiếp)* | `Document` (`201 Created`) | 1. Kích thước tệp giải mã `<= 20 * 1024 * 1024` bytes (`413 Payload Too Large` nếu vượt).<br>2. Đuôi tệp / MIME chỉ thuộc `.pdf`, `.docx`, `.md`, `.txt`, `.eml` (`400 Bad Request` nếu là `.exe`, `.zip`, `.png`...).<br>3. Tối đa 10 tài liệu trên mỗi `projectId`.<br>4. Chống trùng lặp: nếu cùng `projectId` đã có tài liệu trùng hệt `sha256`, trả về bản ghi hiện có hoặc cảnh báo rõ ràng. |
+| `POST /projects/:projectId/documents` | JSON `{ contentBase64, filename, mimeType, kind?, autoRun? }` **HOẶC** `{ text, filename?, kind?, autoRun? }` *(hỗ trợ thêm `multipart/form-data`)* | `Document & { auto_run? }` (`201 Created`) | 1. Tự động kích hoạt Worker nền chạy Pipeline `S1 → S8` (`mode = 'standard'`, trừ khi truyền `autoRun: false`) ngay sau khi lưu tài liệu.<br>2. Kích thước tệp giải mã `<= 20 * 1024 * 1024` bytes.<br>3. Đuôi tệp / MIME chỉ thuộc `.pdf`, `.docx`, `.md`, `.txt`, `.eml`.<br>4. Tối đa 10 tài liệu trên mỗi `projectId`. |
 | `GET /projects/:projectId/documents` | — | `Document[]` | Sắp xếp theo `createdAt DESC`, kèm `downloadUrl` qua `/api/v1/storage/files/...`. |
 | `GET /documents/:id` | `id: UUID` | `Document & { downloadUrl }` | Kiểm tra quyền sở hữu qua dự án cha. |
 | `DELETE /documents/:id` *(Mới Phase 1)* | `id: UUID` | `{ deleted: true }` | Xoá tệp trên `StoragePort` và xoá dòng `documents` (`ON DELETE CASCADE` sẽ tự dọn các `segments` thuộc tài liệu đó). |
