@@ -173,13 +173,16 @@ export class DiagramsService {
   }
 
   /**
-   * List all diagram views for a model (`context`, `container`, `component`).
+   * List diagram views for a model (defaults to `context`, `container`, `component`;
+   * when `extended` is true, includes all 7 views including `sequence`, `er`, `deployment`, `dataflow`).
    */
-  async listDiagrams(modelId: string) {
-    const defaultViews: ViewType[] = ['context', 'container', 'component'];
+  async listDiagrams(modelId: string, extended = false) {
+    const views: ViewType[] = extended
+      ? ['context', 'container', 'component', 'sequence', 'er', 'deployment', 'dataflow']
+      : ['context', 'container', 'component'];
     const results: any[] = [];
 
-    for (const view of defaultViews) {
+    for (const view of views) {
       const diag = await this.getOrCreateDiagramForModel(modelId, view);
       results.push({
         id: diag.id,
@@ -190,6 +193,18 @@ export class DiagramsService {
     }
 
     return results;
+  }
+
+  /**
+   * Get (or create on demand) a specific viewType diagram for a model in the requested format.
+   */
+  async getDiagramByView(
+    modelId: string,
+    viewType: ViewType,
+    format: 'svg' | 'png' | 'puml' | 'json' = 'json',
+  ) {
+    const diag = await this.getOrCreateDiagramForModel(modelId, viewType);
+    return this.getDiagram(diag.id, format);
   }
 
   private async findDiagramRecord(id: string) {

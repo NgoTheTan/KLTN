@@ -661,7 +661,14 @@ export class ArchitectureService {
           break;
         }
         case 'add_tech_choice': {
-          nextTechChoices.push(op.tech_choice);
+          const idx = nextTechChoices.findIndex(
+            (t) => t.layer.toLowerCase() === op.tech_choice.layer.toLowerCase(),
+          );
+          if (idx >= 0) {
+            nextTechChoices[idx] = op.tech_choice;
+          } else {
+            nextTechChoices.push(op.tech_choice);
+          }
           break;
         }
       }
@@ -685,12 +692,41 @@ export class ArchitectureService {
           updatedAt: now,
         })
         .where(eq(archModels.id, modelId));
+      await this.dbService.db.delete(techRecommendations).where(eq(techRecommendations.modelId, modelId));
+      if (nextTechChoices.length > 0) {
+        await this.dbService.db.insert(techRecommendations).values(
+          nextTechChoices.map((tc) => ({
+            id: crypto.randomUUID(),
+            modelId,
+            layer: tc.layer,
+            choice: tc.choice,
+            alternatives: tc.alternatives,
+            rationale: tc.rationale,
+            createdAt: now,
+          })),
+        );
+      }
     } else {
       const mem = this.dbService.memArchModels.get(modelId);
       if (mem) {
         mem.version = nextVersion;
         mem.body = updatedBody;
         mem.updatedAt = now;
+      }
+      for (const [k, rec] of this.dbService.memTechRecommendations.entries()) {
+        if (rec.modelId === modelId) this.dbService.memTechRecommendations.delete(k);
+      }
+      for (const tc of nextTechChoices) {
+        const recId = crypto.randomUUID();
+        this.dbService.memTechRecommendations.set(recId, {
+          id: recId,
+          modelId,
+          layer: tc.layer,
+          choice: tc.choice,
+          alternatives: tc.alternatives,
+          rationale: tc.rationale,
+          createdAt: now,
+        });
       }
     }
 
@@ -732,15 +768,18 @@ export class ArchitectureService {
   }
 
   /**
-   * Synchronizes `context`, `container`, and `component` PlantUML diagrams in `model` mode.
-   * Diagrams in `detached` mode are intentionally left untouched (`FR-ARCH-006`).
+   * Synchronizes PlantUML diagrams in `model` mode across all supported views.
+   * Always ensures `context`, `container`, and `component` exist, and refreshes any created
+   * extended views (`sequence`, `er`, `deployment`, `dataflow`) while preserving `detached` mode (`FR-ARCH-006`).
    */
   async syncDiagramsForModel(model: ArchitectureModel): Promise<void> {
-    const viewTypes: ViewType[] = ['context', 'container', 'component'];
+    const coreViews: ViewType[] = ['context', 'container', 'component'];
+    const allViews: ViewType[] = ['context', 'container', 'component', 'sequence', 'er', 'deployment', 'dataflow'];
     const now = new Date();
 
-    for (const viewType of viewTypes) {
+    for (const viewType of allViews) {
       const puml = generateDiagram(model, viewType);
+      const isCore = coreViews.includes(viewType);
 
       if (this.dbService.isConnected && this.dbService.db) {
         const existing = await this.dbService.db
@@ -749,7 +788,7 @@ export class ArchitectureService {
           .where(and(eq(diagrams.modelId, model.id), eq(diagrams.type, viewType)))
           .limit(1);
 
-        if (existing.length === 0) {
+        if (existing.length === 0 && isCore) {
           await this.dbService.db.insert(diagrams).values({
             id: crypto.randomUUID(),
             modelId: model.id,
@@ -760,7 +799,7 @@ export class ArchitectureService {
             createdAt: now,
             updatedAt: now,
           });
-        } else if (existing[0]!.mode === 'model') {
+        } else if (existing.length > 0 && existing[0]!.mode === 'model') {
           await this.dbService.db
             .update(diagrams)
             .set({ puml, updatedAt: now })
@@ -774,7 +813,7 @@ export class ArchitectureService {
             break;
           }
         }
-        if (!matched) {
+        if (!matched && isCore) {
           const id = crypto.randomUUID();
           this.dbService.memDiagrams.set(id, {
             id,
@@ -786,7 +825,7 @@ export class ArchitectureService {
             createdAt: now,
             updatedAt: now,
           });
-        } else if (matched.mode === 'model') {
+        } else if (matched && matched.mode === 'model') {
           matched.puml = puml;
           matched.updatedAt = now;
         }

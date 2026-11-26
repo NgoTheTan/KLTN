@@ -1,7 +1,7 @@
 # Đặc tả Tính năng: Quản lý & Kết xuất Sơ đồ Hai Chế độ (`apps/api/src/modules/diagrams`)
 
 ## 1. Mục tiêu & Mã Yêu cầu Liên quan
-- **Vai trò:** Quản lý các góc nhìn sơ đồ (`context`, `container`, `component`, `sequence`, `er`) gắn với `ArchitectureModel`, vận hành cơ chế **Soạn thảo Hai Chế độ (`model` vs `detached`)**, kết xuất sang ảnh **SVG / PNG** qua `RENDER_PORT` có lưu cache, và báo lỗi cú pháp PlantUML chính xác đến từng dòng.
+- **Vai trò:** Quản lý 7 góc nhìn sơ đồ (`context`, `container`, `component`, `sequence`, `er`, `deployment`, `dataflow`) gắn với `ArchitectureModel`, vận hành cơ chế **Soạn thảo Hai Chế độ (`model` vs `detached`)**, kết xuất sang ảnh **SVG / PNG** qua `RENDER_PORT` có lưu cache (Light Mode fallback SVG khi không có PlantUML server), và báo lỗi cú pháp PlantUML chính xác đến từng dòng.
 - **Mã yêu cầu đặc tả:**
   - `FR-DIA-001`: Cung cấp sẵn sơ đồ C4 Context và C4 Container cho mọi mô hình kiến trúc.
   - `FR-DIA-004`: Kết xuất mã PlantUML thành ảnh SVG xem trước trên trình duyệt; khi mã có lỗi cú pháp, trả về thông báo lỗi kèm số dòng và **giữ nguyên bản ảnh SVG hợp lệ gần nhất** để giao diện không bị trắng trang.
@@ -32,7 +32,8 @@ stateDiagram-v2
 
 | Phương thức & Đường dẫn | Query / Body | Response Chuẩn | Quy tắc Nghiệp vụ |
 | :--- | :--- | :--- | :--- |
-| `GET /models/:modelId/diagrams` | — | `DiagramSummary[]` | Nếu model chưa có bản ghi `diagrams` cho `context` và `container`, tự động khởi tạo bằng **UUID hợp lệ (`crypto.randomUUID()`)** và lưu vào PostgreSQL. |
+| `GET /models/:modelId/diagrams` | `?extended=true` (tuỳ chọn) | `DiagramSummary[]` | Mặc định trả về 3 góc nhìn lõi (`context`, `container`, `component`), khi `?extended=true` trả về đủ 7 góc nhìn (`context`, `container`, `component`, `sequence`, `er`, `deployment`, `dataflow`). Khởi tạo bằng UUID hợp lệ. |
+| `GET /models/:modelId/views/:viewType` | `?format=svg\|png\|puml\|json` | Raw `image/svg+xml` hoặc JSON `DiagramDetail` | Tự khởi tạo/lấy sơ đồ theo loại `viewType` thuộc 7 góc nhìn cho Studio Thiết kế Bước 3. |
 | `GET /diagrams/:id` | `?format=svg\|png\|puml\|json` | Raw `image/svg+xml`, `image/png`, hoặc JSON `{ id, modelId, type, mode, puml, svg, lastValidSvg?, error? }` | Hỗ trợ `format=json` để trình soạn thảo Web nhận đồng thời cả mã `.puml`, `mode` và ảnh `svg` trong 1 request. |
 | `PUT /diagrams/:id/puml` | `{ puml: string }` | `{ id, mode: 'detached', warning, svg, syntaxError? }` | 1. Gọi `validateSafePuml(puml)` — nếu vi phạm bảo mật (`!include http...`) → từ chối `400 Bad Request`.<br>2. Render thử qua `RENDER_PORT`. Nếu lỗi cú pháp PlantUML: trả về `{ syntaxError: { line, message }, lastValidSvg }` mà không làm mất ảnh cũ.<br>3. Lưu `mode = 'detached'` và `puml` mới vào bảng `diagrams`. |
 | `POST /diagrams/:id/reset` | — | `{ id, mode: 'model', puml, svg }` | Đọc `ArchitectureModel` hiện hành, gọi `generateDiagram(model, diagram.type)`, cập nhật `mode = 'model'`, `puml` mới và render lại `svg`. |

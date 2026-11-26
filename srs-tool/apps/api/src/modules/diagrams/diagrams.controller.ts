@@ -50,10 +50,25 @@ export class DiagramsController {
   }
 
   /**
-   * GET /models/:modelId/diagrams — List diagram views available for a model.
+   * GET /models/:modelId/diagrams?extended=true — List diagram views available for a model.
    */
   @Get('models/:modelId/diagrams')
-  listDiagrams(@Param('modelId') modelId: string) {
-    return this.service.listDiagrams(modelId);
+  listDiagrams(
+    @Param('modelId') modelId: string,
+    @Query('extended') extended?: string,
+  ) {
+    return this.service.listDiagrams(modelId, extended === 'true' || extended === '1');
+  }
+
+  /**
+   * GET /models/:modelId/views/:viewType — Get or create a specific diagram view type.
+   */
+  @Get('models/:modelId/views/:viewType')
+  getDiagramByView(
+    @Param('modelId') modelId: string,
+    @Param('viewType') viewType: 'context' | 'container' | 'component' | 'sequence' | 'er' | 'deployment' | 'dataflow',
+    @Query('format') format: 'svg' | 'png' | 'puml' | 'json' = 'json',
+  ) {
+    return this.service.getDiagramByView(modelId, viewType, format);
   }
 }
