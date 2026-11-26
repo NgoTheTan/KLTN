@@ -23,7 +23,7 @@
 | :--- | :--- | :--- | :--- |
 | `POST /agent/sessions` | `{ projectId: UUID }` | `{ id, projectId, userId, createdAt }` | Kiểm tra `projectId` tồn tại và thuộc quyền sở hữu của `req.user.id`. |
 | `GET /agent/sessions/:id` *(Mới Phase 1)* | — | `{ session, patches }` | Lấy lịch sử các bản vá `pending`/`accepted`/`rejected` của phiên để hiển thị lại trên Sidebar. |
-| `POST /agent/sessions/:id/messages` | `{ message: string }` | `{ reply, patchRecord?: { id, status: 'pending', patch, summary, previewSvg }, resolvedBy: 'rule' \| 'llm' }` | Xem luồng 4 bước mục **3.1**. |
+| `POST /agent/sessions/:id/messages` | `{ message: string, auto_apply?: boolean, active_view?: ViewType }` | `{ patch_id, status: 'pending_approval'\|'applied', explanation, preview_puml, preview_svg, suggested_diagram_type?, new_version?, applied_model? }` | Xem luồng 4 bước mục **3.1**. Hỗ trợ nhận diện yêu cầu chuyển/vẽ 7 loại sơ đồ thiết kế (`suggested_diagram_type`), đổi Tech Stack (`add_tech_choice`), và `auto_apply: true` khi người dùng bật chế độ chỉnh sửa trực tiếp qua Chatbot Studio. |
 | `POST /agent/patches/:id/accept` | — | `{ patchId, status: 'accepted', updatedModel }` | Kiểm tra `patch.status === 'pending'`, gọi `ArchitectureService.applyPatch(modelId, patch)` (có kiểm tra `expected_version`), cập nhật `agent_patches.status = 'accepted'`. |
 | `POST /agent/patches/:id/reject` | `{ reason?: string }` | `{ patchId, status: 'rejected' }` | Đánh dấu `agent_patches.status = 'rejected'`, giữ nguyên 100% `ArchitectureModel` hiện tại. |
 

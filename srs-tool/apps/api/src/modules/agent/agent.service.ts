@@ -81,10 +81,16 @@ export class AgentService {
 
   /**
    * POST /agent/sessions/:id/messages — Process user instruction.
-   * - Fixed commands & Tier-0 architectural tactics run deterministically at **0 LLM token cost** (`NFR-LLM-002`).
-   * - Crucial invariant (`FR-AGT-003`): Agent NEVER directly modifies the live `ArchitectureModel`; it only proposes `ModelPatch` drafts.
+   * Supports fixed commands, Tier-0 architectural tactics, diagram type generation/switching
+   * (Context, Container, Component, Sequence, ER, Deployment, Dataflow), and Tech Stack adjustments.
+   * Preserves `FR-AGT-003` by default (proposing pending patch) or applies directly when `options.auto_apply` is true.
    */
-  async sendMessage(sessionId: string, message: string, _userId: string = '00000000-0000-0000-0000-000000000001') {
+  async sendMessage(
+    sessionId: string,
+    message: string,
+    _userId: string = '00000000-0000-0000-0000-000000000001',
+    options?: { auto_apply?: boolean; active_view?: ViewType },
+  ) {
     if (!message || message.trim().length === 0) {
       throw new BadRequestException('Message cannot be empty');
     }
@@ -97,26 +103,30 @@ export class AgentService {
     }
 
     const currentModel = await this.archService.findByProject(session.projectId);
+    const previewView: ViewType = options?.active_view || 'container';
 
     // 1. Try Command Parser first (fixed syntax -> 0 tokens)
     const fixedParse = CommandParser.parse(message);
     if (fixedParse.matched) {
-      return this.createDraftPatch(
+      return this.finalizeAgentReply(
         sessionId,
         currentModel,
         fixedParse.operations,
-        `Fixed command: ${fixedParse.explanation}`,
+        `Đã thực thi lệnh: ${fixedParse.explanation}`,
         0,
+        previewView,
+        undefined,
+        options?.auto_apply,
       );
     }
 
-    // 2. Deterministic Tier-0 bilingual architectural intent matching (0 LLM tokens consumed!)
+    // 2. Deterministic Tier-0 bilingual design + stack + diagram intent matching (0 LLM tokens)
     const operations: PatchOperation[] = [];
     const notes: string[] = [];
     const lower = message.toLowerCase();
     const apiEl = currentModel.elements.find((e) => e.id === 'api_server' || e.id === 'api');
-    let suggestedView: ViewType | undefined;
     const apiId = apiEl?.id ?? 'api_server';
+    let suggestedView: ViewType | undefined;
 
     // 2a. Detect diagram view request
     if (/(sequence|tuần tự|trình tự)/i.test(lower)) suggestedView = 'sequence';
@@ -258,8 +268,8 @@ export class AgentService {
         }
       }
     }
-    let explanation = '';
 
+    // 2c. Detect architectural element additions / tactics
     if (lower.includes('cache') || lower.includes('redis') || lower.includes('bộ nhớ đệm')) {
       const hasCache = currentModel.elements.some((e: ArchElement) =>
         /cache|redis/i.test(`${e.id} ${e.name} ${e.technology ?? ''}`),
@@ -288,45 +298,56 @@ export class AgentService {
             requirement_ids: [],
           },
         });
-        explanation = 'Đề xuất thêm Cache Store (Redis) nối với API Server để giảm tải CSDL và tăng tốc phản hồi.';
-      } else {
-        explanation = 'Thành phần Cache (Redis) đã tồn tại trong mô hình kiến trúc hiện tại.';
+        notes.push('Thêm Cache Store (Redis) nối với API Server để giảm tải CSDL và tăng tốc phản hồi');
+      } else if (notes.length === 0) {
+        notes.push('Thành phần Cache (Redis) đã tồn tại trong mô hình kiến trúc hiện tại');
       }
-    } else if (
+    }
+
+    if (
       lower.includes('broker') ||
       lower.includes('queue') ||
       lower.includes('hàng đợi') ||
       lower.includes('kafka') ||
       lower.includes('rabbitmq')
     ) {
-      const brokerId = currentModel.elements.some((e) => e.id === 'message_broker')
-        ? `message_broker_${Date.now().toString(36).slice(-3)}`
-        : 'message_broker';
-      operations.push({
-        op: 'add_element',
-        element: {
-          id: brokerId,
-          kind: 'container',
-          name: 'Message Broker',
-          technology: 'RabbitMQ / BullMQ',
-          platform: 'shared',
-          requirement_ids: [],
-        },
-      });
-      operations.push({
-        op: 'add_relationship',
-        relationship: {
-          id: `rel_api_broker_${Date.now()}`,
-          source_id: apiId,
-          target_id: brokerId,
-          label: 'Đẩy sự kiện và tác vụ bất đồng bộ',
-          protocol: 'AMQP / Redis',
-          async: true,
-          requirement_ids: [],
-        },
-      });
-      explanation = 'Đề xuất thêm Message Broker để tách rời xử lý nền và sự kiện bất đồng bộ.';
-    } else if (lower.includes('cdn') || lower.includes('static')) {
+      const hasBroker = currentModel.elements.some((e) =>
+        /broker|queue|kafka|rabbit/i.test(`${e.id} ${e.name} ${e.technology ?? ''}`),
+      );
+      if (!hasBroker) {
+        const techName = lower.includes('kafka')
+          ? 'Apache Kafka'
+          : lower.includes('rabbitmq')
+            ? 'RabbitMQ'
+            : 'RabbitMQ / BullMQ';
+        operations.push({
+          op: 'add_element',
+          element: {
+            id: 'message_broker',
+            kind: 'container',
+            name: 'Message Broker',
+            technology: techName,
+            platform: 'shared',
+            requirement_ids: [],
+          },
+        });
+        operations.push({
+          op: 'add_relationship',
+          relationship: {
+            id: `rel_api_broker_${Date.now()}`,
+            source_id: apiId,
+            target_id: 'message_broker',
+            label: 'Đẩy sự kiện và tác vụ bất đồng bộ',
+            protocol: lower.includes('kafka') ? 'Kafka Protocol' : 'AMQP / Redis',
+            async: true,
+            requirement_ids: [],
+          },
+        });
+        notes.push(`Thêm Message Broker (${techName}) cho xử lý bất đồng bộ`);
+      }
+    }
+
+    if (lower.includes('cdn') || lower.includes('static')) {
       if (!currentModel.elements.some((e) => e.id === 'cdn_edge')) {
         const clientEl = currentModel.elements.find((e) => e.id === 'web_app' || e.id === 'user')?.id ?? apiId;
         operations.push({
@@ -352,11 +373,13 @@ export class AgentService {
             requirement_ids: [],
           },
         });
-        explanation = 'Đề xuất thêm Edge CDN phục vụ tài nguyên tĩnh với độ trễ thấp.';
+        notes.push('Thêm Edge CDN phục vụ tài nguyên tĩnh với độ trễ thấp');
       } else {
-        explanation = 'Edge CDN đã tồn tại trong mô hình.';
+        notes.push('Edge CDN đã tồn tại trong mô hình');
       }
-    } else if (lower.includes('gateway') || lower.includes('waf') || lower.includes('rate limit')) {
+    }
+
+    if (lower.includes('gateway') || lower.includes('waf') || lower.includes('rate limit')) {
       if (!currentModel.elements.some((e) => e.id === 'api_gateway')) {
         operations.push({
           op: 'add_element',
@@ -381,57 +404,152 @@ export class AgentService {
             requirement_ids: [],
           },
         });
-        explanation = 'Đề xuất thêm API Gateway / WAF làm lớp bảo vệ biên và giới hạn tốc độ truy cập.';
-      } else {
-        explanation = 'API Gateway / WAF đã tồn tại trong mô hình.';
+        notes.push('Thêm API Gateway / WAF bảo vệ biên và kiểm soát lưu lượng');
       }
-    } else if (lower.includes('ota') || lower.includes('firmware')) {
-      const iotTarget =
-        currentModel.elements.find((e) => e.id === 'iot_device' || e.id === 'iot_gateway' || e.id === 'mqtt_broker')?.id ??
-        apiId;
-      operations.push({
-        op: 'add_element',
-        element: {
-          id: 'ota_service',
-          kind: 'container',
-          name: 'OTA Firmware Service',
-          technology: 'Node.js Worker',
-          platform: 'iot',
-          requirement_ids: [],
-        },
-      });
-      operations.push({
-        op: 'add_relationship',
-        relationship: {
-          id: `rel_ota_${Date.now()}`,
-          source_id: 'ota_service',
-          target_id: iotTarget,
-          label: 'Phân phối bản cập nhật firmware an toàn',
-          protocol: 'MQTT / HTTPS',
-          async: true,
-          requirement_ids: [],
-        },
-      });
-      explanation = 'Đề xuất thêm OTA Firmware Service quản lý phát hành và rollback firmware thiết bị IoT.';
-    } else {
-      explanation =
-        `Đã phân tích yêu cầu ở chế độ quy tắc (0 token): "${message}". ` +
-        `Bạn có thể dùng cú pháp lệnh trực tiếp ('add element container <tên>', 'rename element <id> to <tên>', 'connect <nguồn> to <đích>', 'change tech of <id> to <tech>') hoặc mô tả chiến thuật (cache, queue/broker, cdn, gateway/waf, ota).`;
     }
 
-    const finalExplanation = notes.length > 0 ? notes.join('. ') + '. ' + explanation : explanation;
-    const draft = await this.createDraftPatch(
+    if (lower.includes('ota') || lower.includes('firmware')) {
+      if (!currentModel.elements.some((e) => e.id === 'ota_service')) {
+        const iotTarget =
+          currentModel.elements.find((e) => e.id === 'iot_device' || e.id === 'iot_gateway' || e.id === 'mqtt_broker')?.id ??
+          apiId;
+        operations.push({
+          op: 'add_element',
+          element: {
+            id: 'ota_service',
+            kind: 'container',
+            name: 'OTA Firmware Service',
+            technology: 'Node.js Worker',
+            platform: 'iot',
+            requirement_ids: [],
+          },
+        });
+        operations.push({
+          op: 'add_relationship',
+          relationship: {
+            id: `rel_ota_${Date.now()}`,
+            source_id: 'ota_service',
+            target_id: iotTarget,
+            label: 'Phân phối bản cập nhật firmware an toàn',
+            protocol: 'MQTT / HTTPS',
+            async: true,
+            requirement_ids: [],
+          },
+        });
+        notes.push('Thêm OTA Firmware Service quản lý cập nhật và rollback firmware thiết bị IoT');
+      }
+    }
+
+    if (lower.includes('payment') || lower.includes('thanh toán') || lower.includes('vnpay') || lower.includes('stripe')) {
+      if (!currentModel.elements.some((e) => e.id === 'payment_gateway')) {
+        operations.push({
+          op: 'add_element',
+          element: {
+            id: 'payment_gateway',
+            kind: 'system',
+            name: 'Payment Gateway',
+            technology: 'VNPay / Stripe API',
+            platform: 'shared',
+            requirement_ids: [],
+          },
+        });
+        operations.push({
+          op: 'add_relationship',
+          relationship: {
+            id: `rel_pay_${Date.now()}`,
+            source_id: apiId,
+            target_id: 'payment_gateway',
+            label: 'Xử lý giao dịch & webhook thanh toán',
+            protocol: 'HTTPS / Webhook',
+            async: false,
+            requirement_ids: [],
+          },
+        });
+        notes.push('Thêm tích hợp Cổng thanh toán (Payment Gateway) kết nối qua API Server');
+      }
+    }
+
+    if (lower.includes('notification') || lower.includes('thông báo') || lower.includes('email service')) {
+      if (!currentModel.elements.some((e) => e.id === 'notification_service')) {
+        operations.push({
+          op: 'add_element',
+          element: {
+            id: 'notification_service',
+            kind: 'container',
+            name: 'Notification Service',
+            technology: 'FCM / SMTP Worker',
+            platform: 'shared',
+            requirement_ids: [],
+          },
+        });
+        operations.push({
+          op: 'add_relationship',
+          relationship: {
+            id: `rel_notify_${Date.now()}`,
+            source_id: apiId,
+            target_id: 'notification_service',
+            label: 'Gửi email, push notification và cảnh báo',
+            protocol: 'Async / HTTPS',
+            async: true,
+            requirement_ids: [],
+          },
+        });
+        notes.push('Thêm Notification Service (Email / Push Notification)');
+      }
+    }
+
+    if (lower.includes('search') || lower.includes('tìm kiếm') || lower.includes('elastic')) {
+      if (!currentModel.elements.some((e) => e.id === 'search_engine')) {
+        operations.push({
+          op: 'add_element',
+          element: {
+            id: 'search_engine',
+            kind: 'datastore',
+            name: 'Full-Text Search Engine',
+            technology: 'Elasticsearch / Meilisearch',
+            platform: 'shared',
+            requirement_ids: [],
+          },
+        });
+        operations.push({
+          op: 'add_relationship',
+          relationship: {
+            id: `rel_search_${Date.now()}`,
+            source_id: apiId,
+            target_id: 'search_engine',
+            label: 'Lập chỉ mục & truy vấn tìm kiếm nhanh',
+            protocol: 'HTTP / JSON',
+            async: false,
+            requirement_ids: [],
+          },
+        });
+        notes.push('Thêm Search Engine để tăng tốc truy vấn tìm kiếm toàn văn');
+      }
+    }
+
+    if (notes.length > 0 && suggestedView) {
+      notes.unshift(`Chuyển góc nhìn sang sơ đồ **${suggestedView.toUpperCase()}**`);
+    } else if (suggestedView) {
+      notes.push(
+        `Đã chuyển góc nhìn sang sơ đồ **${suggestedView.toUpperCase()}** từ mô hình kiến trúc hiện tại (${currentModel.elements.length} thành phần).`,
+      );
+    }
+
+    const explanation =
+      notes.length > 0
+        ? notes.join('. ') + '.'
+        : `Đã ghi nhận yêu cầu "${message}". Mô hình hiện tại có ${currentModel.elements.length} thành phần và ${currentModel.tech_choices.length} lớp công nghệ. Bạn có thể yêu cầu: "Vẽ sơ đồ sequence", "Xem sơ đồ ER", "Thêm Redis cache", "Thêm cổng thanh toán", hoặc "Đổi backend sang Go / Spring Boot".`;
+
+    return this.finalizeAgentReply(
       sessionId,
       currentModel,
       operations,
-      finalExplanation,
+      explanation,
       0,
-      suggestedView ?? 'container',
+      suggestedView ?? previewView,
+      suggestedView,
+      options?.auto_apply,
     );
-    return {
-      ...draft,
-      suggested_diagram_type: suggestedView,
-    };
   }
 
   /**
@@ -494,6 +612,42 @@ export class AgentService {
     return {
       patch_id: patchId,
       status: 'rejected',
+    };
+  }
+
+  private async finalizeAgentReply(
+    sessionId: string,
+    currentModel: ArchitectureModel,
+    operations: PatchOperation[],
+    explanation: string,
+    tokenCost: number,
+    previewView: ViewType,
+    suggestedView?: ViewType,
+    autoApply?: boolean,
+  ) {
+    const draft = await this.createDraftPatch(
+      sessionId,
+      currentModel,
+      operations,
+      explanation,
+      tokenCost,
+      previewView,
+    );
+
+    if (autoApply && operations.length > 0) {
+      const applied = await this.acceptPatch(draft.patch_id);
+      return {
+        ...draft,
+        status: 'applied',
+        new_version: applied.new_version,
+        applied_model: applied.model,
+        suggested_diagram_type: suggestedView,
+      };
+    }
+
+    return {
+      ...draft,
+      suggested_diagram_type: suggestedView,
     };
   }
 

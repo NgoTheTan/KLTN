@@ -27,16 +27,25 @@ export class AgentController {
 
   /**
    * POST /agent/sessions/:id/messages — Send instruction or message to agent.
-   * Proposes patch and returns draft SVG preview without mutating the live model.
+   * Supports diagram view generation/switching, component & tech stack adjustments,
+   * and optional `auto_apply` for conversational design studio workflows.
    */
   @Post('sessions/:id/messages')
   sendMessage(
     @Param('id') sessionId: string,
-    @Body() body: { message: string },
+    @Body()
+    body: {
+      message: string;
+      auto_apply?: boolean;
+      active_view?: 'context' | 'container' | 'component' | 'sequence' | 'er' | 'deployment' | 'dataflow';
+    },
     @Req() req: any,
   ) {
     const userId = req.user?.id || '00000000-0000-0000-0000-000000000001';
-    return this.service.sendMessage(sessionId, body.message, userId);
+    return this.service.sendMessage(sessionId, body.message, userId, {
+      auto_apply: body.auto_apply,
+      active_view: body.active_view,
+    });
   }
 
   /**
