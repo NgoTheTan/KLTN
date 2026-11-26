@@ -1,231 +1,228 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
-  Boxes,
-  CheckSquare,
-  FileCode2,
+  ChevronRight,
+  Cpu,
   FolderKanban,
-  Gauge,
   Globe,
   Layers,
+  ListChecks,
+  UploadCloud,
   UserCheck,
 } from 'lucide-react';
-import { useI18n } from '../i18n/I18nProvider';
 import { useAuth } from '../auth/AuthProvider';
+import { useI18n } from '../i18n/I18nProvider';
 
-function formatCountdown(resetsAtIso?: string): string {
-  if (!resetsAtIso) return '--:--';
-  const diff = new Date(resetsAtIso).getTime() - Date.now();
-  if (diff <= 0) return '00:00';
-  const hrs = Math.floor(diff / 3_600_000);
-  const mins = Math.floor((diff % 3_600_000) / 60_000);
-  return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m`;
-}
-
-export function AppShell({
-  projectName,
-  defaultDiagramId,
-  children,
-}: {
+interface AppShellProps {
   projectName?: string;
   defaultDiagramId?: string;
   children: React.ReactNode;
-}) {
-  const { locale, t, toggleLocale } = useI18n();
-  const { user, usage, signInDev } = useAuth();
-  const { id: projectId } = useParams<{ id: string }>();
+}
+
+export function AppShell({ projectName, children }: AppShellProps) {
+  const { id: projectId } = useParams<{ id?: string }>();
   const location = useLocation();
-  const [showUserMenu, setShowUserMenu] = useState(false);
-  const [emailInput, setEmailInput] = useState('');
-  const [countdown, setCountdown] = useState(() => formatCountdown(usage?.resetsAt));
+  const { locale, setLocale, t } = useI18n();
+  const { user, usage, signInDev } = useAuth();
+  const [showLoginPopover, setShowLoginPopover] = useState(false);
+  const [devEmail, setDevEmail] = useState(user?.email ?? 'student@srs.local');
 
-  useEffect(() => {
-    setCountdown(formatCountdown(usage?.resetsAt));
-    const timer = setInterval(() => {
-      setCountdown(formatCountdown(usage?.resetsAt));
-    }, 30_000);
-    return () => clearInterval(timer);
-  }, [usage?.resetsAt]);
-
-  const handleSwitchUser = async (e: React.FormEvent) => {
+  const handleQuickSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = emailInput.trim();
-    if (!trimmed) return;
-    await signInDev(trimmed);
-    setEmailInput('');
-    setShowUserMenu(false);
-    window.location.reload();
+    if (!devEmail.trim()) return;
+    await signInDev(devEmail.trim());
+    setShowLoginPopover(false);
   };
 
-  const quotaPct = usage && usage.dailyLimitTokens > 0
-    ? Math.min(100, Math.round((usage.usedTokens / usage.dailyLimitTokens) * 100))
+  const quotaPct = usage
+    ? Math.min(100, Math.round((usage.usedTokens / Math.max(1, usage.dailyLimitTokens)) * 100))
     : 0;
 
+  const isReqActive = location.pathname.endsWith('/requirements');
+  const isDesignActive =
+    location.pathname.includes('/architecture') || location.pathname.includes('/diagrams/');
+  const isOverviewActive = Boolean(projectId) && !isReqActive && !isDesignActive;
+
+  const steps = projectId
+    ? [
+        {
+          num: 1,
+          to: `/projects/${projectId}`,
+          label: t.workflow.step1Short,
+          icon: UploadCloud,
+          active: isOverviewActive,
+          done: isReqActive || isDesignActive,
+        },
+        {
+          num: 2,
+          to: `/projects/${projectId}/requirements`,
+          label: t.workflow.step2Short,
+          icon: ListChecks,
+          active: isReqActive,
+          done: isDesignActive,
+        },
+        {
+          num: 3,
+          to: `/projects/${projectId}/architecture`,
+          label: t.workflow.step3Short,
+          icon: Layers,
+          active: isDesignActive,
+          done: false,
+        },
+      ]
+    : [];
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#0b0e14] text-slate-100">
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0f131d]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-4">
-            <Link to="/projects" className="flex items-center gap-2.5 text-slate-100 hover:text-white">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600/90 text-white shadow-sm shadow-indigo-500/30">
-                <Layers className="h-4 w-4" />
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      {/* Sticky Top Header (Light Mode) */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Link
+              to="/"
+              className="flex items-center gap-2.5 text-slate-900 hover:text-indigo-600 transition-colors"
+            >
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+                <Cpu className="h-5 w-5" />
               </div>
-              <div>
-                <div className="text-sm font-semibold leading-tight tracking-tight">{t.common.appName}</div>
-                <div className="text-[11px] text-slate-400">{t.common.appSubtitle}</div>
+              <div className="leading-tight">
+                <div className="font-semibold tracking-tight text-sm text-slate-900">
+                  {t.common.appName}
+                </div>
+                <div className="text-[11px] text-slate-500 hidden sm:block">
+                  {t.common.appSubtitle}
+                </div>
               </div>
             </Link>
 
             {projectId && (
-              <nav className="hidden items-center gap-1 border-l border-slate-800 pl-4 md:flex">
+              <div className="hidden lg:flex items-center gap-2 text-xs text-slate-500 pl-3 border-l border-slate-200">
                 <Link
-                  to={`/projects/${projectId}`}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                    location.pathname === `/projects/${projectId}`
-                      ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
-                      : 'text-slate-300 hover:bg-slate-800/80'
-                  }`}
+                  to="/"
+                  className="hover:text-indigo-600 flex items-center gap-1 font-medium text-slate-600"
                 >
                   <FolderKanban className="h-3.5 w-3.5" />
-                  {projectName ? projectName : t.nav.overview}
+                  <span>{t.nav.projects}</span>
                 </Link>
-                <Link
-                  to={`/projects/${projectId}/requirements`}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                    location.pathname.includes('/requirements')
-                      ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
-                      : 'text-slate-300 hover:bg-slate-800/80'
-                  }`}
-                >
-                  <CheckSquare className="h-3.5 w-3.5" />
-                  {t.nav.requirements}
-                </Link>
-                <Link
-                  to={`/projects/${projectId}/architecture`}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                    location.pathname.includes('/architecture')
-                      ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
-                      : 'text-slate-300 hover:bg-slate-800/80'
-                  }`}
-                >
-                  <Boxes className="h-3.5 w-3.5" />
-                  {t.nav.architecture}
-                </Link>
-                <Link
-                  to={
-                    defaultDiagramId
-                      ? `/projects/${projectId}/diagrams/${defaultDiagramId}`
-                      : `/projects/${projectId}/diagrams/default`
-                  }
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                    location.pathname.includes('/diagrams')
-                      ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
-                      : 'text-slate-300 hover:bg-slate-800/80'
-                  }`}
-                >
-                  <FileCode2 className="h-3.5 w-3.5" />
-                  {t.nav.diagrams}
-                </Link>
-              </nav>
+                <span className="text-slate-300">/</span>
+                <span className="text-slate-900 font-semibold truncate max-w-[200px]">
+                  {projectName ?? projectId}
+                </span>
+              </div>
             )}
           </div>
 
           <div className="flex items-center gap-2.5">
             {usage && (
               <div
-                className="hidden items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs sm:flex"
-                title={`${t.projects.used}: ${usage.usedTokens.toLocaleString()} / ${usage.dailyLimitTokens.toLocaleString()}`}
+                title={`${t.projects.used}: ${usage.usedTokens} / ${usage.dailyLimitTokens} tokens`}
+                className="hidden md:flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs"
               >
-                <Gauge className="h-3.5 w-3.5 text-indigo-400" />
-                <span className="text-slate-400">{t.nav.quotaLabel}:</span>
-                <span className="font-mono font-medium text-slate-200">
-                  {usage.remainingTokens.toLocaleString()} / {usage.dailyLimitTokens.toLocaleString()}
-                </span>
-                <span className="text-[11px] text-slate-500">({quotaPct}%)</span>
-                <span className="border-l border-slate-800 pl-2 text-[11px] text-slate-400">
-                  {t.nav.resetIn} {countdown}
+                <span className="text-slate-500">{t.nav.quotaLabel}:</span>
+                <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className={`h-full transition-all ${
+                      quotaPct > 85 ? 'bg-amber-500' : 'bg-indigo-600'
+                    }`}
+                    style={{ width: `${quotaPct}%` }}
+                  />
+                </div>
+                <span className="font-mono text-[11px] font-medium text-slate-700">
+                  {usage.remainingTokens.toLocaleString()}
                 </span>
               </div>
             )}
 
             <button
               type="button"
-              onClick={toggleLocale}
-              data-testid="locale-toggle"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-500/60 hover:text-white"
-              title="VI ↔ EN"
+              onClick={() => setLocale(locale === 'vi' ? 'en' : 'vi')}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-slate-50 transition-colors"
             >
-              <Globe className="h-3.5 w-3.5 text-indigo-400" />
-              <span>{locale === 'vi' ? 'VI' : 'EN'}</span>
+              <Globe className="h-3.5 w-3.5 text-indigo-600" />
+              <span>{locale.toUpperCase()}</span>
             </button>
 
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setShowUserMenu((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 transition hover:border-slate-500"
+                onClick={() => setShowLoginPopover((s) => !s)}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 hover:border-indigo-300 hover:bg-slate-50 transition-colors"
               >
-                <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
-                <span className="max-w-[140px] truncate">{user?.email ?? 'dev@srs-tool.local'}</span>
+                <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="max-w-[130px] truncate font-medium">
+                  {user?.email ?? 'student@srs.local'}
+                </span>
               </button>
 
-              {showUserMenu && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-700 bg-[#131826] p-3 shadow-xl">
-                  <div className="mb-2 text-xs text-slate-400">
-                    {t.nav.signedInAs}: <span className="font-medium text-slate-200">{user?.email}</span>
+              {showLoginPopover && (
+                <form
+                  onSubmit={handleQuickSignIn}
+                  className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl z-50"
+                >
+                  <div className="mb-2 text-xs font-semibold text-slate-800">
+                    {t.nav.switchUser}
                   </div>
-                  <form onSubmit={handleSwitchUser} className="space-y-2">
-                    <input
-                      type="email"
-                      value={emailInput}
-                      onChange={(e) => setEmailInput(e.target.value)}
-                      placeholder={t.nav.devEmailPlaceholder}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
-                    />
+                  <input
+                    type="email"
+                    value={devEmail}
+                    onChange={(e) => setDevEmail(e.target.value)}
+                    placeholder={t.nav.devEmailPlaceholder}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  />
+                  <div className="mt-2.5 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPopover(false)}
+                      className="rounded-lg px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-100"
+                    >
+                      {t.common.cancel}
+                    </button>
                     <button
                       type="submit"
-                      className="w-full rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+                      className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
                     >
-                      {t.nav.switchUser}
+                      {t.nav.signIn}
                     </button>
-                  </form>
-                </div>
+                  </div>
+                </form>
               )}
             </div>
           </div>
         </div>
 
+        {/* Guided 3-Step Workflow Stepper */}
         {projectId && (
-          <div className="flex items-center gap-1 overflow-x-auto border-t border-slate-800/70 px-4 py-1.5 md:hidden">
-            <Link
-              to={`/projects/${projectId}`}
-              className="shrink-0 rounded-md px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-            >
-              {t.nav.overview}
-            </Link>
-            <Link
-              to={`/projects/${projectId}/requirements`}
-              className="shrink-0 rounded-md px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-            >
-              {t.nav.requirements}
-            </Link>
-            <Link
-              to={`/projects/${projectId}/architecture`}
-              className="shrink-0 rounded-md px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-            >
-              {t.nav.architecture}
-            </Link>
-            <Link
-              to={`/projects/${projectId}/diagrams/default`}
-              className="shrink-0 rounded-md px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-            >
-              {t.nav.diagrams}
-            </Link>
-          </div>
+          <nav className="border-t border-slate-100 bg-slate-50/80">
+            <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-2 sm:px-6">
+              {steps.map((step, idx) => {
+                const Icon = step.icon;
+                return (
+                  <React.Fragment key={step.to}>
+                    <Link
+                      to={step.to}
+                      className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
+                        step.active
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : step.done
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                            : 'text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-xs'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{step.label}</span>
+                    </Link>
+                    {idx < steps.length - 1 && (
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </nav>
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
     </div>
   );
 }

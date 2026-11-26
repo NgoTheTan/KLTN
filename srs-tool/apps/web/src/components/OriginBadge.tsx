@@ -1,101 +1,77 @@
-import { CheckCircle2, Cpu, FileText, HelpCircle, Sparkles, AlertTriangle } from 'lucide-react';
 import { useI18n } from '../i18n/I18nProvider';
 
-export function OriginBadge({
-  origin,
-  showTooltip = true,
-}: {
-  origin: 'explicit' | 'inferred' | 'assumption' | string;
-  showTooltip?: boolean;
-}) {
+type OriginKind = 'explicit' | 'inferred' | 'assumption';
+type TierKind = 'rule' | 'local' | 'llm';
+
+export function OriginBadge({ origin }: { origin: OriginKind }) {
   const { t } = useI18n();
-
-  if (origin === 'inferred') {
-    return (
-      <span
-        title={showTooltip ? t.origin.inferredDesc : undefined}
-        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300"
-      >
-        <AlertTriangle className="h-3 w-3 shrink-0" />
-        {t.origin.inferred}
-      </span>
-    );
-  }
-
-  if (origin === 'assumption') {
-    return (
-      <span
-        title={showTooltip ? t.origin.assumptionDesc : undefined}
-        className="inline-flex items-center gap-1 rounded-full border border-purple-500/40 bg-purple-500/15 px-2 py-0.5 text-[11px] font-medium text-purple-300"
-      >
-        <HelpCircle className="h-3 w-3 shrink-0" />
-        {t.origin.assumption}
-      </span>
-    );
-  }
-
+  const styles: Record<OriginKind, string> = {
+    explicit: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    inferred: 'bg-amber-50 text-amber-800 border-amber-200',
+    assumption: 'bg-sky-50 text-sky-700 border-sky-200',
+  };
+  const titles: Record<OriginKind, string> = {
+    explicit: t.origin.explicitDesc,
+    inferred: t.origin.inferredDesc,
+    assumption: t.origin.assumptionDesc,
+  };
   return (
     <span
-      title={showTooltip ? t.origin.explicitDesc : undefined}
-      className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300"
+      title={titles[origin]}
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${styles[origin]}`}
     >
-      <FileText className="h-3 w-3 shrink-0" />
-      {t.origin.explicit}
-    </span>
-  );
-}
-
-export function TierBadge({ tier }: { tier: 'rule' | 'local' | 'llm' | string }) {
-  const { t } = useI18n();
-
-  if (tier === 'llm') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-300">
-        <Sparkles className="h-3 w-3" />
-        {t.tier.llm}
-      </span>
-    );
-  }
-
-  if (tier === 'local') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[11px] font-medium text-cyan-300">
-        <Cpu className="h-3 w-3" />
-        {t.tier.local}
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">
-      <CheckCircle2 className="h-3 w-3" />
-      {t.tier.rule}
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${
+          origin === 'explicit'
+            ? 'bg-emerald-500'
+            : origin === 'inferred'
+              ? 'bg-amber-500'
+              : 'bg-sky-500'
+        }`}
+      />
+      {t.origin[origin]}
     </span>
   );
 }
 
 export function StatusBadge({ status }: { status: string }) {
   const { t } = useI18n();
-  const label = (t.status as Record<string, string>)[status] ?? status;
-
   const styles: Record<string, string> = {
-    approved: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-    baseline: 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200',
-    normalized: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300',
-    needs_clarification: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-    rejected: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-    merged: 'border-slate-500/40 bg-slate-500/15 text-slate-300',
-    classified: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
-    candidate: 'border-slate-600 bg-slate-800 text-slate-300',
+    candidate: 'bg-slate-100 text-slate-700 border-slate-200',
+    classified: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    needs_clarification: 'bg-amber-50 text-amber-800 border-amber-200',
+    normalized: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    merged: 'bg-purple-50 text-purple-700 border-purple-200',
+    rejected: 'bg-rose-50 text-rose-700 border-rose-200',
+    baseline: 'bg-indigo-100 text-indigo-800 border-indigo-300',
+    deprecated: 'bg-slate-100 text-slate-500 border-slate-200 line-through',
   };
-
+  const label = (t.status as Record<string, string>)[status] ?? status;
   return (
     <span
       className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-        styles[status] ?? 'border-slate-600 bg-slate-800 text-slate-300'
+        styles[status] ?? styles.candidate
       }`}
     >
       {label}
+    </span>
+  );
+}
+
+export function TierBadge({ tier }: { tier?: TierKind }) {
+  const { t } = useI18n();
+  if (!tier) return null;
+  const styles: Record<TierKind, string> = {
+    rule: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    local: 'bg-sky-50 text-sky-700 border-sky-200',
+    llm: 'bg-violet-50 text-violet-700 border-violet-200',
+  };
+  return (
+    <span
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-mono ${styles[tier]}`}
+    >
+      {t.tier[tier]}
     </span>
   );
 }
