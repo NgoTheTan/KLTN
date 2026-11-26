@@ -150,6 +150,10 @@ export class BullMQQueueAdapter implements QueuePort, OnModuleInit, OnModuleDest
     this.failedListeners.push(callback);
   }
 
+  isConnected(): boolean {
+    return this.isRedisConnected;
+  }
+
   updateInMemoryJob(jobId: string, status: string, progress: number) {
     const mem = this.inMemoryJobs.get(jobId);
     if (mem) {

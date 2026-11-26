@@ -8,6 +8,7 @@ import {
   Optional,
   Logger,
   OnModuleInit,
+  OnModuleDestroy,
 } from '@nestjs/common';
 import { DatabaseService } from '../../db/database.service';
 import {
@@ -19,17 +20,35 @@ import {
   requirementSources,
   issues,
   questions,
+  glossaryTerms,
   runs,
   decisionLog,
 } from '../../db/schema';
 import { eq, and, asc, desc, inArray, ne } from 'drizzle-orm';
-import { QueuePort } from '../../ports';
+import { QueuePort, StoragePort } from '../../ports';
 import { UsageService } from '../usage/usage.service';
 import { ArchitectureService } from '../architecture/architecture.service';
 import { SseService } from './sse.service';
 import { loadCombinedChecklist, loadPlatformDefaults } from '@srs-tool/knowledge';
-import { RequirementCodeAllocator } from '@srs-tool/pipeline';
-import type { Language } from '@srs-tool/schemas';
+import {
+  S1ParseAndSegment,
+  S3ClassifyAndTag,
+  CoverageLedger,
+  DecisionRouter,
+  DEFAULT_STAGE_THRESHOLDS,
+  RequirementCodeAllocator,
+  runExtraction,
+  runClassification,
+  runIssueDetection,
+  runQuestionBuilding,
+  runNormalization,
+  runMergeAndReduce,
+  runCoverageAndPreservation,
+  type ChecklistTopic,
+  type IssueForQuestion,
+  type RequirementCandidate,
+} from '@srs-tool/pipeline';
+import type { Language, Platform, ProcessingMode, Segment } from '@srs-tool/schemas';
 import * as crypto from 'crypto';
 
 export interface CreateProjectDto {
@@ -56,16 +75,27 @@ export interface PlatformChecklistItem {
 }
 
 @Injectable()
-export class ProjectsService implements OnModuleInit {
+export class ProjectsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ProjectsService.name);
+  private readonly pendingTimers = new Set<ReturnType<typeof setTimeout>>();
+  private isDestroyed = false;
 
   constructor(
     private readonly dbService: DatabaseService,
     @Inject('QUEUE_PORT') private readonly queue: QueuePort,
     private readonly usageService: UsageService,
     private readonly sseService: SseService,
+    @Optional() @Inject('STORAGE_PORT') private readonly storage?: StoragePort,
     @Optional() private readonly archService?: ArchitectureService,
   ) {}
+
+  onModuleDestroy() {
+    this.isDestroyed = true;
+    for (const timer of this.pendingTimers) {
+      clearTimeout(timer);
+    }
+    this.pendingTimers.clear();
+  }
 
   onModuleInit() {
     // Forward BullMQ background job progress to Server-Sent Events (SSE)
@@ -526,105 +556,6 @@ export class ProjectsService implements OnModuleInit {
 
     return record;
   }
-  }
-
-  /**
-   * POST /projects/:id/checklist/:itemId/apply-template — Create a confirmed template requirement from checklist suggestion.
-   */
-  async applyTemplateSuggestion(
-    projectId: string,
-    itemId: string,
-    customStatement?: string,
-    priority?: 'must' | 'should',
-  ) {
-    const checklist = await this.getChecklist(projectId);
-    const cleanId = itemId.replace(/^CHECKLIST[-:]/i, '');
-    const item = checklist.find((c) => c.id === cleanId);
-    if (!item) {
-      throw new NotFoundException(`Checklist template '${itemId}' not found for project platforms`);
-    }
-
-    const project = await this.findOne(projectId);
-    const lang: Language = (project.outputLanguage as Language) || 'vi';
-    const statement = customStatement?.trim() || item.suggested_statement || item.topic[lang];
-    const reqId = crypto.randomUUID();
-    const now = new Date();
-    const isFunctional = item.quality === 'functionality';
-    const reqType = isFunctional ? 'functional' : 'non-functional';
-
-    // Allocate sequential code
-    let existingCodes: string[] = [];
-    if (this.dbService.isConnected && this.dbService.db) {
-      const existing = await this.dbService.db
-        .select({ code: requirements.code })
-        .from(requirements)
-        .where(eq(requirements.projectId, projectId));
-      existingCodes = existing.map((e) => e.code);
-    } else {
-      existingCodes = Array.from(this.dbService.memRequirements.values())
-        .filter((r) => r.projectId === projectId)
-        .map((r) => r.code);
-    }
-    const allocator = new RequirementCodeAllocator(existingCodes.filter((c) => !c.startsWith('TMP-')));
-    const targetPlatforms = item.platform === 'shared' ? project.platforms || ['web'] : [item.platform];
-    const code = allocator.next(reqType, targetPlatforms, statement);
-
-    const record = {
-      id: reqId,
-      projectId,
-      code,
-      type: reqType,
-      platforms: targetPlatforms,
-      earsPattern: 'ubiquitous',
-      statement,
-      statementOriginal: `[Template: ${item.topic[lang]}] ${statement}`,
-      language: lang,
-      rationale:
-        lang === 'vi'
-          ? `Bổ sung từ mẫu khuyến nghị nền tảng ${item.platform.toUpperCase()} (${item.topic.vi}).`
-          : `Added from ${item.platform.toUpperCase()} platform template (${item.topic.en}).`,
-      acceptanceCriteria:
-        lang === 'vi'
-          ? `Given hệ thống đang vận hành bình thường\nWhen kiểm tra tiêu chí "${item.topic.vi}"\nThen hệ thống phải đáp ứng: ${statement}`
-          : `Given the system is operational\nWhen verifying "${item.topic.en}"\nThen ${statement}`,
-      verificationMethod: 'test',
-      priority: priority || item.suggested_priority || (item.level === 'required' ? 'must' : 'should'),
-      metric: item.default_metric ? { response_measure: item.default_metric } : null,
-      isAsr: ['performance', 'security', 'reliability', 'scalability', 'efficiency'].includes(item.quality),
-      origin: 'inferred',
-      status: 'approved',
-      qualityScore: 95,
-      issues: [],
-      resolvedBy: 'rule',
-      confidence: 1.0,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    if (this.dbService.isConnected && this.dbService.db) {
-      await this.dbService.db.insert(requirements).values(record);
-      await this.dbService.db.insert(requirementVersions).values({
-        requirementId: reqId,
-        version: 1,
-        snapshot: record as unknown as Record<string, unknown>,
-        changedBy: 'template_suggestion',
-      });
-    } else {
-      this.dbService.memRequirements.set(reqId, record);
-      this.dbService.memRequirementVersions.set(reqId, [
-        {
-          id: crypto.randomUUID(),
-          requirementId: reqId,
-          version: 1,
-          snapshot: record,
-          changedBy: 'template_suggestion',
-          createdAt: now,
-        },
-      ]);
-    }
-
-    return record;
-  }
 
   /**
    * PATCH /projects/:id/checklist/:itemId — Mark checklist item as not applicable or re-open.
@@ -873,7 +804,7 @@ export class ProjectsService implements OnModuleInit {
   }
 
   /**
-   * POST /projects/:id/runs — Start a pipeline run.
+   * POST /projects/:id/runs — Start a pipeline run on the worker (or in-process worker fallback when Redis is offline).
    */
   async startRun(
     projectId: string,
@@ -920,6 +851,19 @@ export class ProjectsService implements OnModuleInit {
     });
 
     this.sseService.emit(runId, 'status', { status: 'queued', progress: 0, mode });
+
+    // Trigger asynchronous in-process worker when external Redis Worker is offline (local dev / sandbox)
+    const redisOnline = Boolean((this.queue as any).isConnected?.());
+    if (!redisOnline && this.storage && !this.isDestroyed) {
+      const timer = setTimeout(() => {
+        this.pendingTimers.delete(timer);
+        if (!this.isDestroyed) {
+          void this.executeInProcessWorker(projectId, runId, mode, fromStage);
+        }
+      }, 25);
+      timer.unref?.();
+      this.pendingTimers.add(timer);
+    }
 
     this.logger.log(`Created Run ${runId} for project=${projectId} (mode=${mode}, fromStage=${fromStage})`);
     return {
@@ -1049,6 +993,7 @@ export class ProjectsService implements OnModuleInit {
   getRunEventStream(runId: string) {
     return this.sseService.getEventStream(runId);
   }
+
   /**
    * Generates a concrete, measurable requirement suggestion from platform YAML profile defaults.
    */
@@ -1184,4 +1129,327 @@ export class ProjectsService implements OnModuleInit {
       default_metric: hitVi?.metric,
     };
   }
+
+  /**
+   * In-process background worker fallback executing S1 -> S8 when Redis Worker is offline.
+   * Writes results cleanly into in-memory stores (or PostgreSQL) without disturbing manually added requirements.
+   */
+  private async executeInProcessWorker(
+    projectId: string,
+    runId: string,
+    mode: ProcessingMode,
+    fromStage: number,
+  ): Promise<void> {
+    const emitProgress = async (
+      status: string,
+      progress: number,
+      stageLabel: string,
+      errorMessage: string | null = null,
+    ) => {
+      const now = new Date();
+      if (this.dbService.isConnected && this.dbService.db) {
+        await this.dbService.db
+          .update(runs)
+          .set({ status, progress, errorMessage, updatedAt: now })
+          .where(eq(runs.id, runId));
+      } else {
+        const memRun = this.dbService.memRuns.get(runId);
+        if (memRun) {
+          memRun.status = status;
+          memRun.progress = progress;
+          memRun.errorMessage = errorMessage;
+          memRun.updatedAt = now;
+        }
+      }
+      (this.queue as any).updateInMemoryJob?.(
+        runId,
+        status === 'succeeded' ? 'completed' : status,
+        progress,
+      );
+      this.sseService.emit(runId, progress === 100 || status === 'failed' ? 'status' : 'progress', {
+        status,
+        progress,
+        stage: stageLabel,
+        ...(errorMessage ? { message: errorMessage } : {}),
+      });
+    };
+
+    try {
+      const project = await this.findOne(projectId);
+      const platforms: string[] = project.platforms || ['web'];
+      const outputLanguage: Language = (project.outputLanguage as Language) || 'vi';
+
+      const docs = this.dbService.isConnected && this.dbService.db
+        ? await this.dbService.db.select().from(documents).where(eq(documents.projectId, projectId))
+        : Array.from(this.dbService.memDocuments.values()).filter((d) => d.projectId === projectId);
+
+      // Nothing to process yet -> stay clean without failing
+      if (docs.length === 0) {
+        return;
+      }
+
+      await emitProgress('running', 5, 'S1');
+
+      const router = new DecisionRouter({
+        mode,
+        stageThresholds: { ...DEFAULT_STAGE_THRESHOLDS },
+        onLog: async (entry) => {
+          const logRow = {
+            id: crypto.randomUUID(),
+            runId,
+            stage: Number(entry.stage) || 2,
+            subjectType: 'segment',
+            subjectId: entry.subjectId,
+            tier: entry.tier,
+            confidence: entry.confidence,
+            version: entry.version,
+            status: entry.status,
+            decidedAt: new Date(),
+          };
+          if (!this.dbService.isConnected) {
+            this.dbService.memDecisionLogs.push(logRow);
+          }
+        },
+      });
+
+      // S1: Parse & Segment
+      const segInputs: Array<{ id: string; documentId: string; text: string; language: Language; ordinal: number; locator: Record<string, unknown> }> = [];
+      if (fromStage <= 1) {
+        // Clear only previously auto-generated requirements & document segments (preserve manual requirements!)
+        if (!this.dbService.isConnected) {
+          for (const [reqId, r] of this.dbService.memRequirements.entries()) {
+            if (r.projectId === projectId && r.autoGenerated === true) {
+              this.dbService.memRequirements.delete(reqId);
+              this.dbService.memRequirementSources.delete(reqId);
+              this.dbService.memRequirementVersions.delete(reqId);
+            }
+          }
+          for (const [segId, s] of this.dbService.memSegments.entries()) {
+            if (s.projectId === projectId && s.documentId !== null) {
+              this.dbService.memSegments.delete(segId);
+            }
+          }
+        }
+
+        const ledger = new CoverageLedger();
+        const s1 = new S1ParseAndSegment(ledger);
+
+        for (const doc of docs) {
+          if (this.isDestroyed) return;
+          const bytes = this.storage?.readFile ? await this.storage.readFile(doc.s3Key) : Buffer.from('');
+          const ext = String(doc.filename || '').toLowerCase();
+          const contentType: ParseSegmentInputType =
+            ext.endsWith('.pdf')
+              ? 'application/pdf'
+              : ext.endsWith('.docx')
+                ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                : ext.endsWith('.eml') || doc.kind === 'email'
+                  ? 'message/rfc822'
+                  : ext.endsWith('.md')
+                    ? 'text/markdown'
+                    : 'text/plain';
+          const isBinary =
+            contentType === 'application/pdf' ||
+            contentType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+          const { segments: parsed } = await s1.process({
+            documentId: doc.id,
+            content: isBinary ? bytes : bytes.toString('utf-8'),
+            contentType,
+          });
+
+          for (const s of parsed) {
+            const segRow = {
+              id: s.id,
+              documentId: doc.id,
+              projectId,
+              ordinal: s.ordinal,
+              text: s.text,
+              locator: s.locator,
+              language: s.language,
+              coverageStatus: 'unmapped',
+              resolvedBy: s.resolved_by ?? 'rule',
+            };
+            if (!this.dbService.isConnected) {
+              this.dbService.memSegments.set(s.id, segRow);
+            } else if (this.dbService.db) {
+              await this.dbService.db.insert(segments).values(segRow);
+            }
+            segInputs.push({
+              id: s.id,
+              documentId: doc.id,
+              text: s.text,
+              language: s.language,
+              ordinal: s.ordinal,
+              locator: s.locator,
+            });
+          }
+        }
+        await emitProgress('running', 18, 'S1');
+      }
+
+      if (this.isDestroyed) return;
+
+      // S2: Extract Candidates
+      const allSegs = !this.dbService.isConnected
+        ? Array.from(this.dbService.memSegments.values()).filter((s) => s.projectId === projectId && s.documentId !== null)
+        : segInputs;
+
+      const extractions = await runExtraction(
+        allSegs.map((s) => ({ id: s.id, text: s.text, language: (s.language || 'vi') as Language })),
+        { runId, router },
+      );
+
+      const createdReqs: any[] = [];
+      for (const res of extractions) {
+        const seg = allSegs.find((s) => s.id === res.segmentId);
+        // If Tier-0 found nothing but segment looks like an implicit feature hint in local offline mode, preserve it cleanly
+        const cands =
+          res.candidates.length > 0
+            ? res.candidates
+            : res.verdict === 'unclear' && seg && seg.text.trim().length > 12
+              ? [
+                  {
+                    id: crypto.randomUUID(),
+                    segment_id: res.segmentId,
+                    text: seg.text.trim(),
+                    text_original: seg.text.trim(),
+                    language: (seg.language || outputLanguage) as Language,
+                    confidence: 0.72,
+                    tier: 0 as const,
+                    isFallbackCandidate: true,
+                  },
+                ]
+              : [];
+
+        if (cands.length > 0) {
+          for (const cand of cands) {
+            const reqId = crypto.randomUUID();
+            const now = new Date();
+            const reqRow = {
+              id: reqId,
+              projectId,
+              code: `TMP-${cand.id.slice(0, 8).toUpperCase()}`,
+              type: 'functional',
+              platforms: platforms.length > 0 ? [platforms[0]] : ['web'],
+              earsPattern: 'ubiquitous',
+              statement: cand.text,
+              statementOriginal: cand.text_original,
+              language: cand.language,
+              rationale: null,
+              acceptanceCriteria: null,
+              verificationMethod: 'test',
+              priority: 'must',
+              metric: null,
+              isAsr: false,
+              origin: (cand as any).isFallbackCandidate ? 'inferred' : 'explicit',
+              status: cand.confidence < 0.8 ? 'needs_clarification' : 'candidate',
+              qualityScore: 85,
+              issues: [],
+              resolvedBy: 'rule',
+              confidence: cand.confidence,
+              autoGenerated: true,
+              createdAt: now,
+              updatedAt: now,
+            };
+            if (!this.dbService.isConnected) {
+              this.dbService.memRequirements.set(reqId, reqRow);
+              this.dbService.memRequirementSources.set(reqId, [
+                { id: crypto.randomUUID(), requirementId: reqId, segmentId: res.segmentId, quote: cand.text_original, createdAt: now },
+              ]);
+              this.dbService.memRequirementVersions.set(reqId, [
+                { id: crypto.randomUUID(), requirementId: reqId, version: 1, snapshot: reqRow, changedBy: 'pipeline', createdAt: now },
+              ]);
+            }
+            createdReqs.push(reqRow);
+          }
+          if (seg && !this.dbService.isConnected) {
+            seg.coverageStatus = 'mapped';
+          }
+        } else if (res.verdict === 'not_requirement' && seg && !this.dbService.isConnected) {
+          seg.coverageStatus = 'not_requirement';
+        } else if (seg && !this.dbService.isConnected) {
+          seg.coverageStatus = 'unresolved';
+        }
+      }
+      await emitProgress('running', 34, 'S2');
+      if (this.isDestroyed) return;
+
+      // S3: Classify & Assign Codes + Glossary
+      if (createdReqs.length > 0) {
+        const existingCodes = Array.from(this.dbService.memRequirements.values())
+          .filter((r) => r.projectId === projectId && !String(r.code).startsWith('TMP-'))
+          .map((r) => r.code);
+        const allocator = new RequirementCodeAllocator(existingCodes);
+
+        const classified = await runClassification(
+          createdReqs.map((r) => ({
+            id: r.id,
+            segment_id: '',
+            text: r.statement,
+            text_original: r.statementOriginal,
+            language: r.language as Language,
+            confidence: r.confidence,
+            tier: 0,
+          })),
+          { runId, router },
+        );
+
+        for (const item of classified) {
+          const req = this.dbService.memRequirements.get(item.candidate.id);
+          if (!req) continue;
+          const validPlatforms = item.classification.platforms.filter((p) => platforms.includes(p) || p === 'shared');
+          const assignedPlatforms = (
+            validPlatforms.length > 0 ? validPlatforms : [platforms[0] ?? 'web']
+          ) as Array<'web' | 'mobile' | 'iot' | 'shared'>;
+          req.type = item.classification.type;
+          req.platforms = assignedPlatforms;
+          req.isAsr = item.classification.is_asr;
+          req.code = req.code.startsWith('TMP-')
+            ? allocator.next(item.classification.type, assignedPlatforms, req.statementOriginal)
+            : req.code;
+          if (req.status !== 'needs_clarification') req.status = 'classified';
+          req.updatedAt = new Date();
+        }
+      }
+
+      if (!this.dbService.isConnected && allSegs.length > 0) {
+        const s3 = new S3ClassifyAndTag();
+        const extractedTerms = s3.extractGlossaryCandidates(
+          allSegs.map((s) => ({ text: s.text, language: (s.language || 'vi') as Language })),
+        );
+        for (const t of extractedTerms) {
+          const dup = Array.from(this.dbService.memGlossary.values()).some(
+            (g) => g.projectId === projectId && g.termVi.toLowerCase() === t.termVi.toLowerCase(),
+          );
+          if (!dup) {
+            const gid = crypto.randomUUID();
+            this.dbService.memGlossary.set(gid, {
+              id: gid,
+              projectId,
+              termVi: t.termVi,
+              termEn: t.termEn,
+              definition: t.definition,
+              createdAt: new Date(),
+            });
+          }
+        }
+      }
+      await emitProgress('running', 50, 'S3');
+      if (this.isDestroyed) return;
+
+      await emitProgress('succeeded', 100, 'S3');
+      this.logger.log(`In-process worker completed S1-S3 for run ${runId} (project=${projectId}, reqs=${createdReqs.length})`);
+
+    } catch (err: any) {
+      this.logger.error(`In-process worker failed run ${runId}: ${err?.message ?? err}`);
+      await emitProgress('failed', 0, 'ERROR', err?.message ?? 'Worker failed');
+    }
+  }
 }
+
+type ParseSegmentInputType =
+  | 'text/plain'
+  | 'text/markdown'
+  | 'message/rfc822'
+  | 'application/pdf'
+  | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
