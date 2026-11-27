@@ -18,7 +18,8 @@ export function OriginBadge({ origin }: { origin: OriginKind }) {
   return (
     <span
       title={titles[origin]}
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${styles[origin]}`}
+      aria-label={`${t.origin[origin]} — ${titles[origin]}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${styles[origin]}`}
     >
       <span
         className={`h-1.5 w-1.5 rounded-full ${
@@ -45,12 +46,12 @@ export function StatusBadge({ status }: { status: string }) {
     merged: 'bg-purple-50 text-purple-700 border-purple-200',
     rejected: 'bg-rose-50 text-rose-700 border-rose-200',
     baseline: 'bg-indigo-100 text-indigo-800 border-indigo-300',
-    deprecated: 'bg-slate-100 text-slate-500 border-slate-200 line-through',
+    deprecated: 'bg-slate-100 text-slate-600 border-slate-200 line-through',
   };
   const label = (t.status as Record<string, string>)[status] ?? status;
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${
         styles[status] ?? styles.candidate
       }`}
     >
@@ -69,7 +70,7 @@ export function TierBadge({ tier }: { tier?: TierKind }) {
   };
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-mono ${styles[tier]}`}
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-mono ${styles[tier]}`}
     >
       {t.tier[tier]}
     </span>
