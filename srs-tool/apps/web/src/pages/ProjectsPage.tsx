@@ -1,19 +1,24 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   FolderKanban,
   Lock,
   Plus,
+  ShieldAlert,
   Sparkles,
   Trash2,
   X,
-  Zap,
 } from 'lucide-react';
 import type { Language, Platform } from '@srs-tool/schemas';
 import { api, formatApiError, type ProjectRecord } from '../api/client';
 import { AppShell } from '../components/AppShell';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ProjectCardsSkeleton } from '../components/Skeleton';
 import { useAuth } from '../auth/AuthProvider';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { useI18n } from '../i18n/I18nProvider';
 
 const PLATFORMS: Platform[] = ['web', 'mobile', 'iot'];
@@ -34,7 +39,9 @@ const SAMPLE_SRS_EN = `# Smart Building IoT Monitoring Platform (Sample SRS)
 
 export function ProjectsPage() {
   const { locale, t } = useI18n();
-  const { usage, refreshUsage } = useAuth();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  const { refreshUsage } = useAuth();
   const navigate = useNavigate();
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -43,13 +50,37 @@ export function ProjectsPage() {
   const [creatingSample, setCreatingSample] = useState(false);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showConstraints, setShowConstraints] = useState(false);
   const [name, setName] = useState('');
   const [platforms, setPlatforms] = useState<Platform[]>(['web', 'mobile']);
-  const [outputLanguage, setOutputLanguage] = useState<Language>('vi');
+  const [outputLanguage, setOutputLanguage] = useState<Language>(locale);
   const [teamSize, setTeamSize] = useState(5);
   const [budgetTier, setBudgetTier] = useState<'low' | 'medium' | 'high'>('medium');
   const [openSourceOnly, setOpenSourceOnly] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<{ title: string; hint?: string } | null>(null);
+
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<{ title: string; hint?: string } | null>(null);
+  const createModalRef = useDialogFocusTrap(showCreateModal);
+
+  useEffect(() => {
+    if (!showCreateModal) {
+      setOutputLanguage(locale);
+    }
+  }, [locale, showCreateModal]);
+
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        setShowCreateModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCreateModal, submitting]);
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -58,11 +89,11 @@ export function ProjectsPage() {
       setProjects(list);
       setError(null);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setError(formatApiError(err, localeRef.current));
     } finally {
       setLoading(false);
     }
-  }, [locale]);
+  }, []);
 
   useEffect(() => {
     loadProjects();
@@ -76,9 +107,9 @@ export function ProjectsPage() {
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || submitting) return;
     setSubmitting(true);
-    setError(null);
+    setModalError(null);
     try {
       const created = await api.projects.create({
         name: name.trim(),
@@ -95,7 +126,7 @@ export function ProjectsPage() {
       await refreshUsage();
       navigate(`/projects/${created.id}`);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setModalError(formatApiError(err, locale));
     } finally {
       setSubmitting(false);
     }
@@ -132,26 +163,36 @@ export function ProjectsPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm(t.projects.deleteConfirm)) return;
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await api.projects.delete(id);
+      await api.projects.delete(pendingDeleteId);
+      setPendingDeleteId(null);
       await loadProjects();
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setDeleteError(formatApiError(err, locale));
+    } finally {
+      setDeleting(false);
     }
   };
 
   return (
     <AppShell>
       <div className="space-y-6">
-        {/* Hero Header */}
+        {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <div>
+          <div className="space-y-1">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
               {t.projects.title}
             </h1>
-            <p className="mt-1 text-sm text-slate-600">{t.projects.subtitle}</p>
+            <p className="text-sm text-slate-600">{t.projects.subtitle}</p>
+            <div className="pt-1 text-xs text-slate-600">
+              <span className="font-semibold text-slate-700">{t.workflow.threeStepFlowLabel}:</span>{' '}
+              <span>{t.workflow.step1Short}</span> → <span>{t.workflow.step2Short}</span> →{' '}
+              <span>{t.workflow.step3Short}</span>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -159,15 +200,18 @@ export function ProjectsPage() {
               type="button"
               disabled={creatingSample}
               onClick={handleCreateSample}
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 transition-colors"
             >
               <Sparkles className="h-4 w-4" />
               {creatingSample ? t.projects.creatingSample : t.projects.createSample}
             </button>
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors"
+              onClick={() => {
+                setModalError(null);
+                setShowCreateModal(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
             >
               <Plus className="h-4 w-4" />
               {t.projects.newProject}
@@ -175,65 +219,42 @@ export function ProjectsPage() {
           </div>
         </div>
 
-        {/* Daily Token Quota Banner */}
-        {usage && (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-xs shadow-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <Zap className="h-4 w-4 text-amber-500" />
-              <span className="font-semibold text-slate-800">{t.projects.quotaCardTitle}:</span>
-              <span className="text-slate-600">
-                {t.projects.used}{' '}
-                <strong className="font-mono text-slate-900">
-                  {usage.usedTokens.toLocaleString()}
-                </strong>{' '}
-                /{' '}
-                <strong className="font-mono text-slate-900">
-                  {usage.dailyLimitTokens.toLocaleString()}
-                </strong>
-              </span>
-              <span className="text-slate-300">·</span>
-              <span className="text-emerald-700 font-medium">
-                {t.projects.remaining}:{' '}
-                <strong className="font-mono">{usage.remainingTokens.toLocaleString()}</strong>{' '}
-                tokens
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500">
-              3 Steps: <strong>{t.workflow.step1Short}</strong> →{' '}
-              <strong>{t.workflow.step2Short}</strong> → <strong>{t.workflow.step3Short}</strong>
-            </div>
-          </div>
-        )}
-
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-            <div className="font-semibold">{error.title}</div>
-            {error.hint && <div className="mt-1 text-xs text-rose-700">{error.hint}</div>}
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+          >
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <div>
+              <div className="font-semibold">{error.title}</div>
+              {error.hint && <div className="mt-1 text-xs text-rose-700">{error.hint}</div>}
+            </div>
           </div>
         )}
 
         {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-            {t.common.loading}
-          </div>
+          <ProjectCardsSkeleton />
         ) : projects.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-14 text-center">
             <FolderKanban className="h-12 w-12 text-indigo-500 mb-3" />
             <h2 className="text-base font-semibold text-slate-900">{t.projects.emptyTitle}</h2>
             <p className="mt-1 max-w-md text-sm text-slate-600">{t.projects.emptyDesc}</p>
-            <div className="mt-5 flex gap-3">
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 onClick={handleCreateSample}
                 disabled={creatingSample}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
               >
                 {t.projects.createSample}
               </button>
               <button
                 type="button"
-                onClick={() => setShowCreateModal(true)}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() => {
+                  setModalError(null);
+                  setShowCreateModal(true);
+                }}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 {t.projects.newProject}
               </button>
@@ -253,18 +274,22 @@ export function ProjectsPage() {
                   className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-indigo-400 hover:shadow-md transition-all"
                 >
                   <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2 min-w-0">
                       <Link
                         to={`/projects/${p.id}`}
-                        className="text-base font-bold text-slate-900 group-hover:text-indigo-600 line-clamp-2"
+                        className="min-w-0 flex-1 text-base font-bold text-slate-900 group-hover:text-indigo-600 line-clamp-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                       >
                         {p.name}
                       </Link>
                       <button
                         type="button"
-                        onClick={() => handleDelete(p.id)}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setPendingDeleteId(p.id);
+                        }}
+                        aria-label={`${t.common.delete}: ${p.name}`}
                         title={t.common.delete}
+                        className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -274,16 +299,16 @@ export function ProjectsPage() {
                       {(p.platforms || []).map((pl) => (
                         <span
                           key={pl}
-                          className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold uppercase text-indigo-700"
+                          className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold uppercase text-indigo-700"
                         >
                           {pl}
                         </span>
                       ))}
-                      <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] uppercase text-slate-600">
+                      <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs uppercase text-slate-700">
                         {p.outputLanguage}
                       </span>
                       {baselineLocked && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                           <Lock className="h-3 w-3" />
                           {t.projects.baselineLocked}
                         </span>
@@ -293,9 +318,18 @@ export function ProjectsPage() {
                     <div className="space-y-1.5 pt-1">
                       <div className="flex justify-between text-xs text-slate-600">
                         <span>{t.projects.coverage}</span>
-                        <span className="font-mono font-semibold text-slate-900">{covPct}%</span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                          {covPct}%
+                        </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                        role="progressbar"
+                        aria-label={t.projects.coverage}
+                        aria-valuenow={covPct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
                         <div
                           className={`h-full transition-all ${
                             covPct === 100 ? 'bg-emerald-500' : 'bg-indigo-600'
@@ -307,12 +341,14 @@ export function ProjectsPage() {
                   </div>
 
                   <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
-                    <span className="text-[11px] text-slate-400">
-                      {new Date(p.createdAt).toLocaleDateString()}
+                    <span className="text-xs text-slate-600 tabular-nums">
+                      {new Date(p.createdAt).toLocaleDateString(
+                        locale === 'vi' ? 'vi-VN' : 'en-US',
+                      )}
                     </span>
                     <Link
                       to={`/projects/${p.id}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                     >
                       <span>{t.projects.openProject}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -327,38 +363,70 @@ export function ProjectsPage() {
 
       {/* Create Project Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-project-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !submitting) setShowCreateModal(false);
+          }}
+        >
+          <div
+            ref={createModalRef}
+            tabIndex={-1}
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl focus:outline-none"
+          >
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900">{t.projects.modalTitle}</h2>
+              <h2 id="create-project-title" className="text-base font-bold text-slate-900">
+                {t.projects.modalTitle}
+              </h2>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setShowCreateModal(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
+            {modalError && (
+              <div
+                role="alert"
+                className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+              >
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div>
+                  <div className="font-semibold">{modalError.title}</div>
+                  {modalError.hint && <div className="mt-0.5 text-rose-700">{modalError.hint}</div>}
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleCreateProject} className="space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="new-project-name"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
                   {t.projects.projectName}
                 </label>
                 <input
+                  id="new-project-name"
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={t.projects.projectNamePlaceholder}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <fieldset>
+                <legend className="mb-1.5 text-xs font-semibold text-slate-700">
                   {t.projects.platforms}
-                </label>
+                </legend>
                 <div className="flex flex-wrap gap-2">
                   {PLATFORMS.map((pl) => {
                     const active = platforms.includes(pl);
@@ -366,11 +434,12 @@ export function ProjectsPage() {
                       <button
                         key={pl}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => togglePlatform(pl)}
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase transition ${
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                           active
                             ? 'border-indigo-600 bg-indigo-600 text-white'
-                            : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+                            : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
                         }`}
                       >
                         {pl}
@@ -378,86 +447,112 @@ export function ProjectsPage() {
                     );
                   })}
                 </div>
-              </div>
+              </fieldset>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <fieldset>
+                <legend className="mb-1.5 text-xs font-semibold text-slate-700">
                   {t.projects.outputLang}
-                </label>
+                </legend>
                 <div className="grid grid-cols-2 gap-2">
                   {(['vi', 'en'] as const).map((lang) => (
                     <button
                       key={lang}
                       type="button"
+                      aria-pressed={outputLanguage === lang}
                       onClick={() => setOutputLanguage(lang)}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase ${
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         outputLanguage === lang
                           ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                          : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                       }`}
                     >
                       {lang}
                     </button>
                   ))}
                 </div>
-              </div>
+              </fieldset>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
-                <div className="text-xs font-semibold text-slate-700">
-                  {t.projects.constraintsTitle}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block text-[11px] text-slate-600">
-                      {t.projects.teamSize}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70">
+                <button
+                  type="button"
+                  aria-expanded={showConstraints}
+                  onClick={() => setShowConstraints((s) => !s)}
+                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl"
+                >
+                  <span>{t.projects.constraintsTitle}</span>
+                  {showConstraints ? (
+                    <ChevronUp className="h-4 w-4 text-slate-500" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-slate-500" />
+                  )}
+                </button>
+
+                {showConstraints && (
+                  <div className="border-t border-slate-200 p-3.5 space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="new-project-team-size"
+                          className="mb-1 block text-xs text-slate-600"
+                        >
+                          {t.projects.teamSize}
+                        </label>
+                        <input
+                          id="new-project-team-size"
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={teamSize}
+                          onChange={(e) => setTeamSize(Number(e.target.value) || 1)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="new-project-budget"
+                          className="mb-1 block text-xs text-slate-600"
+                        >
+                          {t.projects.budgetTier}
+                        </label>
+                        <select
+                          id="new-project-budget"
+                          value={budgetTier}
+                          onChange={(e) =>
+                            setBudgetTier(e.target.value as 'low' | 'medium' | 'high')
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                        >
+                          <option value="low">{t.projects.budgetLow}</option>
+                          <option value="medium">{t.projects.budgetMedium}</option>
+                          <option value="high">{t.projects.budgetHigh}</option>
+                        </select>
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={openSourceOnly}
+                        onChange={(e) => setOpenSourceOnly(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                      />
+                      {t.projects.openSourceOnly}
                     </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={teamSize}
-                      onChange={(e) => setTeamSize(Number(e.target.value) || 1)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-                    />
                   </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] text-slate-600">
-                      {t.projects.budgetTier}
-                    </label>
-                    <select
-                      value={budgetTier}
-                      onChange={(e) => setBudgetTier(e.target.value as 'low' | 'medium' | 'high')}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-                    >
-                      <option value="low">{t.projects.budgetLow}</option>
-                      <option value="medium">{t.projects.budgetMedium}</option>
-                      <option value="high">{t.projects.budgetHigh}</option>
-                    </select>
-                  </div>
-                </div>
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={openSourceOnly}
-                    onChange={(e) => setOpenSourceOnly(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
-                  />
-                  {t.projects.openSourceOnly}
-                </label>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                 >
                   {submitting ? t.common.loading : t.common.create}
                 </button>
@@ -466,6 +561,18 @@ export function ProjectsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title={t.projects.confirmDeleteProjectTitle}
+        message={t.projects.deleteConfirm}
+        confirmLabel={t.common.delete}
+        tone="danger"
+        busy={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </AppShell>
   );
 }
