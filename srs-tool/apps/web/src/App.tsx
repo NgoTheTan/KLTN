@@ -17,7 +17,7 @@ export function App() {
           <Route path="/projects/:id" element={<ProjectDetailPage />} />
           <Route path="/projects/:id/requirements" element={<RequirementsPage />} />
           <Route path="/projects/:id/architecture" element={<ArchitecturePage />} />
-          <Route path="/projects/:id/diagrams/:diagramId" element={<DiagramEditorPage />} />
+          <Route path="/projects/:id/diagrams/:diagramId" element={<ArchitecturePage />} />
           <Route path="/diagrams/:diagramId" element={<DiagramEditorPage />} />
         </Routes>
       </AuthProvider>

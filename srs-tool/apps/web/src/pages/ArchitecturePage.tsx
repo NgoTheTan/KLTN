@@ -1,22 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowRight,
   Boxes,
+  CheckCircle2,
   Code2,
   Cpu,
   Database,
   Download,
-  ExternalLink,
   Layers,
+  LockOpen,
+  Maximize2,
+  Minimize2,
+  PackageCheck,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   User,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import type { ArchitectureModel } from '@srs-tool/schemas';
 import {
+  ApiError,
   api,
   formatApiError,
   type DiagramDetail,
@@ -28,17 +32,17 @@ import {
 import { AgentPatchSidebar } from '../components/AgentPatchSidebar';
 import { AppShell } from '../components/AppShell';
 import { CodeMirrorPuml } from '../components/CodeMirrorPuml';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DiagramCanvas } from '../components/DiagramCanvas';
+import { HelpPopover } from '../components/HelpPopover';
+import { WorkspaceSkeleton } from '../components/Skeleton';
+import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useI18n } from '../i18n/I18nProvider';
 
-const DIAGRAM_VIEWS: DiagramViewType[] = [
-  'context',
-  'container',
-  'component',
-  'sequence',
-  'er',
-  'deployment',
-  'dataflow',
-];
+const C4_VIEWS: DiagramViewType[] = ['context', 'container', 'component', 'deployment'];
+const BEHAVIOR_VIEWS: DiagramViewType[] = ['sequence', 'dataflow', 'er'];
+const ALL_VIEWS_ORDER: DiagramViewType[] = [...C4_VIEWS, ...BEHAVIOR_VIEWS];
+const ALL_DIAGRAM_VIEWS = new Set<DiagramViewType>(ALL_VIEWS_ORDER);
 
 function extractErrorLine(errMsg?: string): number | null {
   if (!errMsg) return null;
@@ -51,8 +55,10 @@ function extractErrorLine(errMsg?: string): number | null {
 }
 
 export function ArchitecturePage() {
-  const { id: projectId } = useParams<{ id: string }>();
+  const { id: projectId, diagramId } = useParams<{ id: string; diagramId?: string }>();
   const { locale, t } = useI18n();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
 
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [model, setModel] = useState<ArchitectureModel | null>(null);
@@ -61,9 +67,11 @@ export function ArchitecturePage() {
   const [activeView, setActiveView] = useState<DiagramViewType>('container');
   const [diagram, setDiagram] = useState<DiagramDetail | null>(null);
   const [pumlCode, setPumlCode] = useState('');
+  const [savedPuml, setSavedPuml] = useState('');
   const [lastValidSvg, setLastValidSvg] = useState('');
   const [syntaxError, setSyntaxError] = useState<string | null>(null);
-  const [showCodeEditor, setShowCodeEditor] = useState(false);
+  const [showCodeEditor, setShowCodeEditor] = useState(() => Boolean(diagramId));
+  const [focusMode, setFocusMode] = useState(() => Boolean(diagramId));
   const [zoom, setZoom] = useState(1);
 
   const [latestExport, setLatestExport] = useState<ExportRecord | null>(null);
@@ -74,60 +82,114 @@ export function ArchitecturePage() {
   const [busy, setBusy] = useState(false);
   const [switchingLayer, setSwitchingLayer] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [partialWarning, setPartialWarning] = useState<string | null>(null);
   const [error, setError] = useState<{ title: string; hint?: string } | null>(null);
 
-  const loadViewDiagram = useCallback(
-    async (modelId: string, view: DiagramViewType) => {
-      setLoadingView(true);
-      try {
-        const detail = await api.diagrams.getByView(modelId, view, 'json');
-        setDiagram(detail);
-        setPumlCode(detail.puml ?? detail.content ?? '');
-        if (detail.svg && !detail.error) {
-          setLastValidSvg(detail.svg);
-          setSyntaxError(null);
-        } else if (detail.error) {
-          setSyntaxError(detail.error);
-        }
-      } catch (err) {
-        setError(formatApiError(err, locale));
-      } finally {
-        setLoadingView(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showSynthesizeConfirm, setShowSynthesizeConfirm] = useState(false);
+  const [showDetachConfirm, setShowDetachConfirm] = useState(false);
+  const [pendingViewSwitch, setPendingViewSwitch] = useState<DiagramViewType | null>(null);
+  const diagramsTabRef = useRef<HTMLButtonElement | null>(null);
+  const stackTabRef = useRef<HTMLButtonElement | null>(null);
+  const viewTabRefs = useRef<Partial<Record<DiagramViewType, HTMLButtonElement | null>>>({});
+
+  const isPumlDirty = pumlCode !== savedPuml;
+  useUnsavedChangesGuard(isPumlDirty);
+
+  const loadViewDiagram = useCallback(async (modelId: string, view: DiagramViewType) => {
+    setLoadingView(true);
+    try {
+      const detail = await api.diagrams.getByView(modelId, view, 'json');
+      const nextPuml = detail.puml ?? detail.content ?? '';
+      setDiagram(detail);
+      setPumlCode(nextPuml);
+      setSavedPuml(nextPuml);
+      if (detail.svg && !detail.error) {
+        setLastValidSvg(detail.svg);
+        setSyntaxError(null);
+      } else if (detail.error) {
+        setSyntaxError(detail.error);
       }
-    },
-    [locale],
-  );
+    } catch (err) {
+      setError(formatApiError(err, localeRef.current));
+    } finally {
+      setLoadingView(false);
+    }
+  }, []);
+
+  const fetchArchitectureOrNull = useCallback(async (projId: string) => {
+    try {
+      return await api.projects.getArchitecture(projId);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (diagramId) {
+      setShowCodeEditor(true);
+      setFocusMode(true);
+      setWorkspaceTab('diagrams');
+    }
+  }, [diagramId]);
 
   const loadData = useCallback(async () => {
     if (!projectId) return;
     setLoading(true);
+    let partialFailed = false;
     try {
-      const [proj, arch, recs] = await Promise.all([
+      const targetDiagPromise =
+        diagramId && diagramId !== 'default'
+          ? api.diagrams.get(diagramId, 'json').catch(() => null)
+          : Promise.resolve<DiagramDetail | null>(null);
+
+      const [proj, arch, recs, exps, targetDiag] = await Promise.all([
         api.projects.get(projectId),
-        api.projects.getArchitecture(projectId).catch(() => null),
-        api.projects.getStack(projectId).catch(() => [] as TechRecommendationRecord[]),
+        fetchArchitectureOrNull(projectId),
+        api.projects.getStack(projectId).catch(() => {
+          partialFailed = true;
+          return null;
+        }),
+        api.projects.listExports(projectId).catch(() => {
+          partialFailed = true;
+          return null;
+        }),
+        targetDiagPromise,
       ]);
       setProject(proj);
 
+      if (targetDiag && ALL_DIAGRAM_VIEWS.has(targetDiag.type as DiagramViewType)) {
+        setActiveView(targetDiag.type as DiagramViewType);
+      }
+
+      if (exps) {
+        const readyExport = exps.find((e) => e.status === 'ready' && e.download_url);
+        if (readyExport) setLatestExport(readyExport);
+      }
+
       if (arch) {
         setModel(arch);
-        setStack(recs);
-        await loadViewDiagram(arch.id, activeView);
+        if (recs) setStack(recs);
       } else {
-        // Synthesize initial architecture automatically if entering Step 3 directly
         const synthesized = await api.projects.synthesizeArchitecture(projectId);
         setModel(synthesized);
-        const freshStack = await api.projects.getStack(projectId).catch(() => []);
-        setStack(freshStack);
-        await loadViewDiagram(synthesized.id, activeView);
+        const freshStack = await api.projects.getStack(projectId).catch(() => {
+          partialFailed = true;
+          return null;
+        });
+        if (freshStack) setStack(freshStack);
       }
+      setPartialWarning(partialFailed ? t.architecture.partialLoadWarning : null);
       setError(null);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setError(formatApiError(err, localeRef.current));
     } finally {
       setLoading(false);
     }
-  }, [projectId, locale]);
+  }, [projectId, diagramId, fetchArchitectureOrNull, t.architecture.partialLoadWarning]);
 
   useEffect(() => {
     loadData();
@@ -135,38 +197,55 @@ export function ArchitecturePage() {
 
   useEffect(() => {
     if (model?.id) {
-      loadViewDiagram(model.id, activeView);
+      void loadViewDiagram(model.id, activeView);
     }
   }, [model?.id, activeView, loadViewDiagram]);
 
   const refreshAfterMutation = useCallback(async () => {
     if (!projectId) return;
+    let stackFailed = false;
     try {
       const [arch, recs] = await Promise.all([
         api.projects.getArchitecture(projectId),
-        api.projects.getStack(projectId).catch(() => []),
+        api.projects.getStack(projectId).catch(() => {
+          stackFailed = true;
+          return null;
+        }),
       ]);
       setModel(arch);
-      setStack(recs);
+      if (recs) setStack(recs);
+      if (stackFailed) {
+        setPartialWarning(t.architecture.partialLoadWarning);
+      } else {
+        setPartialWarning(null);
+      }
       await loadViewDiagram(arch.id, activeView);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setError(formatApiError(err, localeRef.current));
     }
-  }, [projectId, activeView, loadViewDiagram, locale]);
+  }, [projectId, activeView, loadViewDiagram, t.architecture.partialLoadWarning]);
 
   const handleSynthesize = async () => {
     if (!projectId) return;
     setBusy(true);
     setError(null);
     setNotice(null);
+    let stackFailed = false;
     try {
       const synthesized = await api.projects.synthesizeArchitecture(projectId);
       setModel(synthesized);
-      setStack(await api.projects.getStack(projectId).catch(() => []));
+      const nextStack = await api.projects.getStack(projectId).catch(() => {
+        stackFailed = true;
+        return null;
+      });
+      if (nextStack) setStack(nextStack);
+      setPartialWarning(stackFailed ? t.architecture.partialLoadWarning : null);
       await loadViewDiagram(synthesized.id, activeView);
       setNotice(t.workflow.confirmSuccess);
+      setShowSynthesizeConfirm(false);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setError(formatApiError(err, localeRef.current));
+      setShowSynthesizeConfirm(false);
     } finally {
       setBusy(false);
     }
@@ -178,6 +257,11 @@ export function ArchitecturePage() {
     setError(null);
     setNotice(null);
     const existing = stack.find((s) => s.layer === layer);
+    const layerLabel = (t.architecture.layerLabels as Record<string, string>)[layer] ?? layer;
+    const swapRationale =
+      localeRef.current === 'vi'
+        ? `Chọn ${nextChoice} cho tầng ${layerLabel} trong Studio Thiết kế.`
+        : `Selected ${nextChoice} for ${layerLabel} in Design Studio.`;
     try {
       await api.models.applyPatch(model.id, {
         expected_version: model.version,
@@ -188,14 +272,14 @@ export function ArchitecturePage() {
               layer,
               choice: nextChoice,
               alternatives: (existing?.alternatives ?? []).filter((a) => a !== nextChoice),
-              rationale: `Selected ${nextChoice} for ${layer} layer in Design Studio.`,
+              rationale: swapRationale,
               requirement_ids: existing?.requirementIds ?? existing?.requirement_ids ?? [],
             },
           },
         ],
       });
       await refreshAfterMutation();
-      setNotice(`${layer.toUpperCase()} → ${nextChoice}`);
+      setNotice(`${layerLabel} → ${nextChoice}`);
     } catch (err) {
       setError(formatApiError(err, locale));
     } finally {
@@ -203,39 +287,59 @@ export function ArchitecturePage() {
     }
   };
 
-  const handleSaveAndRenderPuml = async () => {
-    if (!diagram) return;
+  const executeSaveAndRenderPuml = useCallback(async () => {
+    if (!diagram || busy) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const updated = await api.diagrams.updatePuml(diagram.id, pumlCode);
       setDiagram(updated);
+      setSavedPuml(pumlCode);
+      setShowDetachConfirm(false);
       if (updated.syntax_error) {
         setSyntaxError(updated.syntax_error);
       } else {
         setSyntaxError(null);
         if (updated.svg) setLastValidSvg(updated.svg);
+        setNotice(t.diagramEditor.savedDiagramNotice);
       }
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setError(formatApiError(err, localeRef.current));
+      setShowDetachConfirm(false);
     } finally {
       setBusy(false);
     }
-  };
+  }, [diagram, busy, pumlCode, t.diagramEditor.savedDiagramNotice]);
 
-  const handleResetToModel = async () => {
+  const requestSaveAndRenderPuml = useCallback(() => {
+    if (!diagram || busy) return;
+    if (diagram.mode !== 'detached') {
+      setShowDetachConfirm(true);
+      return;
+    }
+    void executeSaveAndRenderPuml();
+  }, [diagram, busy, executeSaveAndRenderPuml]);
+
+  const confirmResetToModel = async () => {
     if (!diagram) return;
     setBusy(true);
+    setError(null);
+    setNotice(null);
     try {
       const resetDiag = await api.diagrams.reset(diagram.id);
+      const nextPuml = resetDiag.puml ?? '';
       setDiagram(resetDiag);
-      setPumlCode(resetDiag.puml ?? '');
+      setPumlCode(nextPuml);
+      setSavedPuml(nextPuml);
       setSyntaxError(resetDiag.error ?? null);
       if (resetDiag.svg && !resetDiag.error) {
         setLastValidSvg(resetDiag.svg);
       }
+      setShowResetConfirm(false);
     } catch (err) {
       setError(formatApiError(err, locale));
+      setShowResetConfirm(false);
     } finally {
       setBusy(false);
     }
@@ -254,11 +358,7 @@ export function ArchitecturePage() {
         'svg',
       ]);
       setLatestExport(exp);
-      setNotice(
-        locale === 'vi'
-          ? 'Đã đóng gói hồ sơ SRS + Kiến trúc (.zip) sẵn sàng tải xuống.'
-          : 'Exported SRS & Architecture bundle (.zip) ready for download.',
-      );
+      setNotice(t.workflow.exportManifestNote);
     } catch (err) {
       setError(formatApiError(err, locale));
     } finally {
@@ -266,14 +366,13 @@ export function ArchitecturePage() {
     }
   };
 
-  const downloadTextFile = (content: string, filename: string, mime: string) => {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  const requestViewChange = (nextView: DiagramViewType) => {
+    if (nextView === activeView) return;
+    if (isPumlDirty) {
+      setPendingViewSwitch(nextView);
+      return;
+    }
+    setActiveView(nextView);
   };
 
   const elementIcon = (kind: string) => {
@@ -283,11 +382,64 @@ export function ArchitecturePage() {
     return <Boxes className="h-4 w-4 text-indigo-600" />;
   };
 
+  const elementMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const el of model?.elements ?? []) {
+      map.set(el.id, el.name);
+    }
+    return map;
+  }, [model]);
+
   const errorLine = extractErrorLine(syntaxError ?? undefined);
   const isDetached = diagram?.mode === 'detached';
 
+  const handleViewTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    view: DiagramViewType,
+  ) => {
+    const idx = ALL_VIEWS_ORDER.indexOf(view);
+    if (idx === -1) return;
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % ALL_VIEWS_ORDER.length;
+    else if (e.key === 'ArrowLeft')
+      nextIdx = (idx - 1 + ALL_VIEWS_ORDER.length) % ALL_VIEWS_ORDER.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = ALL_VIEWS_ORDER.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextView = ALL_VIEWS_ORDER[nextIdx]!;
+    requestViewChange(nextView);
+    if (!isPumlDirty) {
+      viewTabRefs.current[nextView]?.focus();
+    }
+  };
+
+  const renderViewButton = (view: DiagramViewType) => (
+    <button
+      key={view}
+      ref={(el) => {
+        viewTabRefs.current[view] = el;
+      }}
+      id={`diagram-tab-${view}`}
+      type="button"
+      role="tab"
+      tabIndex={activeView === view ? 0 : -1}
+      aria-selected={activeView === view}
+      aria-controls="diagram-view-panel"
+      onClick={() => requestViewChange(view)}
+      onKeyDown={(e) => handleViewTabKeyDown(e, view)}
+      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+        activeView === view
+          ? 'bg-indigo-600 text-white shadow-xs'
+          : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-white'
+      }`}
+    >
+      {t.workflow.diagramTypes[view]}
+    </button>
+  );
+
   return (
-    <AppShell projectName={project?.name} defaultDiagramId={diagram?.id}>
+    <AppShell projectName={project?.name} hasUnsavedChanges={isPumlDirty}>
       <div className="space-y-5">
         {/* Step 3 Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -295,7 +447,7 @@ export function ArchitecturePage() {
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-lg font-bold text-slate-900">{t.workflow.step3Title}</h1>
               {model && (
-                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-700">
+                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-700 tabular-nums">
                   {t.architecture.modelVersion} v{model.version}
                 </span>
               )}
@@ -306,9 +458,22 @@ export function ArchitecturePage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setFocusMode((f) => !f)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              {focusMode ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+              {focusMode ? t.workflow.exitFocusModeBtn : t.workflow.focusModeBtn}
+            </button>
+
+            <button
+              type="button"
               disabled={busy}
-              onClick={handleSynthesize}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              onClick={() => (model ? setShowSynthesizeConfirm(true) : void handleSynthesize())}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
               {busy ? t.architecture.synthesizing : t.architecture.synthesizeBtn}
@@ -318,54 +483,160 @@ export function ArchitecturePage() {
               type="button"
               disabled={exporting}
               onClick={handleExportZip}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
               {exporting ? t.projectDetail.generatingExport : t.workflow.exportBundleBtn}
             </button>
-
-            {latestExport?.download_url && (
-              <a
-                href={latestExport.download_url}
-                download
-                className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {t.common.download} ZIP
-              </a>
-            )}
           </div>
         </div>
 
+        {latestExport?.status === 'ready' && latestExport.download_url && (
+          <div
+            role="region"
+            aria-label={t.architecture.exportReadyTitle}
+            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-5 py-4 shadow-xs"
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <PackageCheck className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-emerald-950">
+                    {t.architecture.exportReadyTitle}
+                  </span>
+                  <span className="rounded-full border border-emerald-300 bg-white px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                    {t.projectDetail.ready}
+                  </span>
+                  {model && (
+                    <span className="rounded bg-white border border-emerald-200 px-1.5 py-0.5 font-mono text-xs text-emerald-800 tabular-nums">
+                      v{model.version}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-emerald-900">{t.workflow.exportManifestNote}</p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-emerald-800">
+                  <span>
+                    {t.projectDetail.exportFormats}:{' '}
+                    <strong className="font-mono uppercase">
+                      {(latestExport.formats ?? []).join(' · ')}
+                    </strong>
+                  </span>
+                  {typeof latestExport.size_bytes === 'number' && latestExport.size_bytes > 0 && (
+                    <span className="tabular-nums">
+                      {t.architecture.exportSizeLabel}:{' '}
+                      <strong className="font-mono">
+                        {latestExport.size_bytes >= 1024 * 1024
+                          ? `${(latestExport.size_bytes / (1024 * 1024)).toFixed(1)} MB`
+                          : `${Math.max(1, Math.round(latestExport.size_bytes / 1024))} KB`}
+                      </strong>
+                    </span>
+                  )}
+                  {latestExport.expires_at && (
+                    <span className="tabular-nums">
+                      {t.architecture.exportExpiresLabel}:{' '}
+                      <strong>
+                        {new Date(latestExport.expires_at).toLocaleString(
+                          locale === 'vi' ? 'vi-VN' : 'en-US',
+                        )}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <a
+              href={latestExport.download_url}
+              download
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t.common.download} (.zip)
+            </a>
+          </div>
+        )}
+
         {notice && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
+          >
             {notice}
           </div>
         )}
 
+        {partialWarning && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800"
+          >
+            {partialWarning}
+          </div>
+        )}
+
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
-            <div className="font-semibold">{error.title}</div>
-            {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+          >
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <div>
+              <div className="font-semibold">{error.title}</div>
+              {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+            </div>
           </div>
         )}
 
         {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-            {t.common.loading}
-          </div>
+          <WorkspaceSkeleton />
         ) : (
-          <div className="grid gap-5 lg:grid-cols-12">
-            {/* Main Left Canvas: 7 Diagrams & Tech Stack (8 cols) */}
-            <div className="space-y-4 lg:col-span-8">
-              {/* Workspace Mode Tabs + 7 Diagram Switcher */}
+          <div
+            className={`grid gap-5 ${
+              showCodeEditor && !focusMode ? 'xl:grid-cols-12' : 'lg:grid-cols-12'
+            }`}
+          >
+            {/* Main Left Canvas: 7 Diagrams & Tech Stack */}
+            <div
+              className={`min-w-0 space-y-4 ${
+                focusMode
+                  ? 'lg:col-span-12 xl:col-span-12'
+                  : showCodeEditor
+                    ? 'xl:col-span-8'
+                    : 'lg:col-span-8'
+              }`}
+            >
+              {/* Workspace Mode Tabs + Grouped 7 Diagram Switcher */}
               <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs">
+                  <div
+                    role="tablist"
+                    aria-label={t.workflow.step3Title}
+                    className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs"
+                  >
                     <button
+                      ref={diagramsTabRef}
+                      id="arch-tab-diagrams"
                       type="button"
+                      role="tab"
+                      tabIndex={workspaceTab === 'diagrams' ? 0 : -1}
+                      aria-selected={workspaceTab === 'diagrams'}
+                      aria-controls="arch-panel-diagrams"
                       onClick={() => setWorkspaceTab('diagrams')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition ${
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === 'ArrowRight' ||
+                          e.key === 'ArrowLeft' ||
+                          e.key === 'End'
+                        ) {
+                          e.preventDefault();
+                          setWorkspaceTab('stack');
+                          stackTabRef.current?.focus();
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         workspaceTab === 'diagrams'
                           ? 'bg-white text-indigo-700 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -375,9 +646,26 @@ export function ArchitecturePage() {
                       {t.workflow.tabDiagrams}
                     </button>
                     <button
+                      ref={stackTabRef}
+                      id="arch-tab-stack"
                       type="button"
+                      role="tab"
+                      tabIndex={workspaceTab === 'stack' ? 0 : -1}
+                      aria-selected={workspaceTab === 'stack'}
+                      aria-controls="arch-panel-stack"
                       onClick={() => setWorkspaceTab('stack')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition ${
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === 'ArrowLeft' ||
+                          e.key === 'ArrowRight' ||
+                          e.key === 'Home'
+                        ) {
+                          e.preventDefault();
+                          setWorkspaceTab('diagrams');
+                          diagramsTabRef.current?.focus();
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         workspaceTab === 'stack'
                           ? 'bg-white text-indigo-700 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -389,11 +677,40 @@ export function ArchitecturePage() {
                   </div>
 
                   {workspaceTab === 'diagrams' && diagram && (
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                          isDetached
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {isDetached ? (
+                          <LockOpen className="h-3.5 w-3.5" />
+                        ) : (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        )}
+                        {isDetached ? t.diagramEditor.detachedMode : t.diagramEditor.modelMode}
+                      </span>
+                      <HelpPopover
+                        label={t.diagramEditor.modeHelpBtn}
+                        title={t.diagramEditor.modeHelpTitle}
+                        items={[
+                          {
+                            term: t.diagramEditor.modelMode,
+                            desc: t.diagramEditor.modeHelpModelDesc,
+                          },
+                          {
+                            term: t.diagramEditor.detachedMode,
+                            desc: t.diagramEditor.modeHelpDetachedDesc,
+                          },
+                        ]}
+                        footer={t.diagramEditor.modeHelpShortcuts}
+                      />
                       <button
                         type="button"
                         onClick={() => setShowCodeEditor((s) => !s)}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                           showCodeEditor
                             ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -401,239 +718,215 @@ export function ArchitecturePage() {
                       >
                         <Code2 className="h-3.5 w-3.5" />
                         {showCodeEditor ? t.workflow.hidePumlBtn : t.workflow.editPumlBtn}
+                        {isPumlDirty && (
+                          <span className="ml-1 h-2 w-2 rounded-full bg-amber-500" />
+                        )}
                       </button>
-                      <Link
-                        to={`/projects/${projectId}/diagrams/${diagram.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600 hover:text-indigo-700"
-                        title={t.architecture.openStudio}
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </Link>
                     </div>
                   )}
                 </div>
 
                 {workspaceTab === 'diagrams' && (
-                  <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5">
-                    {DIAGRAM_VIEWS.map((view) => (
-                      <button
-                        key={view}
-                        type="button"
-                        onClick={() => setActiveView(view)}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                          activeView === view
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-white'
-                        }`}
-                      >
-                        {t.workflow.diagramTypes[view]}
-                      </button>
-                    ))}
+                  <div
+                    role="tablist"
+                    aria-label={t.workflow.tabDiagrams}
+                    className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-2.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-600 mr-1">
+                        {t.workflow.groupC4}:
+                      </span>
+                      {C4_VIEWS.map(renderViewButton)}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-600 mr-1">
+                        {t.workflow.groupBehavior}:
+                      </span>
+                      {BEHAVIOR_VIEWS.map(renderViewButton)}
+                    </div>
                   </div>
                 )}
               </div>
 
               {workspaceTab === 'diagrams' ? (
-                <div className="space-y-4">
-                  {isDetached && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-                      <span>{t.diagramEditor.detachedBanner}</span>
-                      <button
-                        type="button"
-                        onClick={handleResetToModel}
-                        disabled={busy}
-                        className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        {t.diagramEditor.resetToModel}
-                      </button>
-                    </div>
-                  )}
-
-                  <div className={`grid gap-4 ${showCodeEditor ? 'xl:grid-cols-12' : ''}`}>
-                    {showCodeEditor && (
-                      <div className="flex flex-col space-y-2 xl:col-span-5" style={{ height: '58vh' }}>
-                        {syntaxError && (
-                          <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
-                            <div className="font-semibold">
-                              {t.diagramEditor.syntaxErrorTitle}
-                              {errorLine ? ` (Line ${errorLine})` : ''}
-                            </div>
-                            <div className="mt-0.5 font-mono text-[11px]">{syntaxError}</div>
-                          </div>
-                        )}
-                        <div className="flex-1 min-h-0">
-                          <CodeMirrorPuml
-                            value={pumlCode}
-                            onChange={setPumlCode}
-                            errorLine={errorLine}
-                          />
-                        </div>
+                <div
+                  role="tabpanel"
+                  id="arch-panel-diagrams"
+                  aria-labelledby="arch-tab-diagrams"
+                >
+                  <div
+                    role="tabpanel"
+                    id="diagram-view-panel"
+                    aria-labelledby={`diagram-tab-${activeView}`}
+                    className="space-y-4"
+                  >
+                    {isDetached && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
+                        <span>{t.diagramEditor.detachedBanner}</span>
                         <button
                           type="button"
-                          disabled={busy || !diagram}
-                          onClick={handleSaveAndRenderPuml}
-                          className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                          onClick={() => setShowResetConfirm(true)}
+                          disabled={busy}
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
                         >
-                          {busy ? t.diagramEditor.savingRender : t.diagramEditor.saveRender}
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          {t.diagramEditor.resetToModel}
                         </button>
                       </div>
                     )}
 
-                    {/* Light Mode SVG Canvas */}
                     <div
-                      className={`flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs ${
-                        showCodeEditor ? 'xl:col-span-7' : ''
+                      className={`grid gap-4 ${
+                        showCodeEditor ? (focusMode ? 'lg:grid-cols-12' : 'xl:grid-cols-12') : ''
                       }`}
-                      style={{ height: '58vh' }}
                     >
-                      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-4 py-2 text-xs">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-semibold uppercase text-indigo-700">
-                            {t.workflow.diagramTypes[activeView]}
-                          </span>
-                          <span className="text-slate-400">·</span>
-                          <span className="font-mono text-slate-500">
-                            {Math.round(zoom * 100)}%
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
+                      {showCodeEditor && (
+                        <div
+                          className={`min-w-0 flex flex-col space-y-2 ${
+                            focusMode ? 'lg:col-span-5' : 'xl:col-span-5'
+                          } ${
+                            focusMode ? 'h-[72vh] min-h-[480px]' : 'h-[58vh] min-h-[420px]'
+                          }`}
+                        >
+                          {syntaxError && (
+                            <div
+                              role="alert"
+                              className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700"
+                            >
+                              <div className="font-semibold">
+                                {t.diagramEditor.syntaxErrorTitle}
+                                {errorLine ? ` (${t.diagramEditor.errorLineLabel} ${errorLine})` : ''}
+                              </div>
+                              <div className="mt-0.5 font-mono text-xs">{syntaxError}</div>
+                            </div>
+                          )}
+                          <div className="flex-1 min-h-0">
+                            <CodeMirrorPuml
+                              value={pumlCode}
+                              onChange={setPumlCode}
+                              errorLine={errorLine}
+                              onSaveShortcut={requestSaveAndRenderPuml}
+                            />
+                          </div>
                           <button
                             type="button"
-                            disabled={!pumlCode}
-                            onClick={() =>
-                              downloadTextFile(
-                                pumlCode,
-                                `${activeView}.puml`,
-                                'text/plain;charset=utf-8',
-                              )
-                            }
-                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                            disabled={busy || !diagram}
+                            onClick={requestSaveAndRenderPuml}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                           >
-                            .puml
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!lastValidSvg}
-                            onClick={() =>
-                              downloadTextFile(
-                                lastValidSvg,
-                                `${activeView}.svg`,
-                                'image/svg+xml;charset=utf-8',
-                              )
-                            }
-                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                          >
-                            .svg
-                          </button>
-                          <div className="mx-1 h-4 w-px bg-slate-200" />
-                          <button
-                            type="button"
-                            onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}
-                            className="rounded-md border border-slate-200 bg-white p-1 text-slate-700 hover:bg-slate-50"
-                          >
-                            <ZoomOut className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setZoom(1)}
-                            className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50"
-                          >
-                            100%
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.15).toFixed(2)))}
-                            className="rounded-md border border-slate-200 bg-white p-1 text-slate-700 hover:bg-slate-50"
-                          >
-                            <ZoomIn className="h-3.5 w-3.5" />
+                            <span>{busy ? t.diagramEditor.savingRender : t.diagramEditor.saveRender}</span>
+                            {!busy && (
+                              <kbd className="hidden sm:inline rounded bg-indigo-700 px-1.5 py-0.5 font-mono text-xs text-indigo-100">
+                                {t.diagramEditor.saveShortcutHint}
+                              </kbd>
+                            )}
                           </button>
                         </div>
-                      </div>
+                      )}
 
-                      <div className="flex-1 overflow-auto bg-[#f8fafc] p-4">
-                        {loadingView ? (
-                          <div className="flex h-full items-center justify-center text-xs text-slate-500">
-                            {t.common.loading}
-                          </div>
-                        ) : lastValidSvg ? (
-                          <div
-                            style={{
-                              transform: `scale(${zoom})`,
-                              transformOrigin: 'top left',
-                            }}
-                            className="inline-block min-w-full rounded-xl border border-slate-200 bg-white p-2 shadow-xs [&_svg]:h-auto [&_svg]:max-w-full"
-                            dangerouslySetInnerHTML={{ __html: lastValidSvg }}
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center text-xs text-slate-500">
-                            {t.common.noData}
-                          </div>
-                        )}
+                      <div
+                        className={`min-w-0 ${
+                          showCodeEditor ? (focusMode ? 'lg:col-span-7' : 'xl:col-span-7') : ''
+                        }`}
+                      >
+                        <DiagramCanvas
+                          viewLabel={t.workflow.diagramTypes[activeView]}
+                          viewKey={activeView}
+                          svg={lastValidSvg}
+                          puml={pumlCode}
+                          loading={loadingView}
+                          zoom={zoom}
+                          onZoomChange={setZoom}
+                          heightClass={focusMode ? 'h-[72vh] min-h-[480px]' : 'h-[58vh] min-h-[420px]'}
+                        />
                       </div>
                     </div>
                   </div>
                 </div>
               ) : (
                 /* Tech Stack & Architecture Elements Tab */
-                <div className="space-y-5">
+                <div
+                  role="tabpanel"
+                  id="arch-panel-stack"
+                  aria-labelledby="arch-tab-stack"
+                  className="space-y-5"
+                >
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
                     <h2 className="text-base font-bold text-slate-900">
                       {t.architecture.stackTitle} ({stack.length})
                     </h2>
                     <div className="grid gap-3 md:grid-cols-2">
-                      {stack.map((item, idx) => (
-                        <div
-                          key={item.id ?? `${item.layer}-${idx}`}
-                          className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="rounded bg-slate-200 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-slate-700">
-                              {item.layer}
-                            </span>
-                            {typeof item.score === 'number' && (
-                              <span className="font-mono text-xs font-bold text-emerald-700">
-                                {item.score} pts
+                      {stack.map((item, idx) => {
+                        const reqRefs = item.requirementIds ?? item.requirement_ids ?? [];
+                        return (
+                          <div
+                            key={item.id ?? `${item.layer}-${idx}`}
+                            className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                                {(t.architecture.layerLabels as Record<string, string>)[item.layer] ??
+                                  item.layer}
                               </span>
-                            )}
-                          </div>
+                              {typeof item.score === 'number' && (
+                                <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
+                                  {t.architecture.score}: {item.score}
+                                </span>
+                              )}
+                            </div>
 
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="text-sm font-bold text-indigo-700">{item.choice}</div>
-                            <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
-                              {t.workflow.currentChoiceBadge}
-                            </span>
-                          </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-sm font-bold text-indigo-700">{item.choice}</div>
+                              <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                                {t.workflow.currentChoiceBadge}
+                              </span>
+                            </div>
 
-                          <p className="text-xs leading-relaxed text-slate-600">{item.rationale}</p>
+                            <p className="text-sm leading-relaxed text-slate-700">{item.rationale}</p>
 
-                          {(item.alternatives ?? []).length > 0 && (
-                            <div className="border-t border-slate-200 pt-2">
-                              <div className="mb-1.5 text-[11px] font-medium text-slate-500">
-                                {t.architecture.alternatives} ({t.workflow.useChoiceBtn}):
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {(item.alternatives ?? []).map((alt) => (
-                                  <button
-                                    key={alt}
-                                    type="button"
-                                    disabled={switchingLayer === item.layer}
-                                    onClick={() => handleSwapTechChoice(item.layer, alt)}
-                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50"
+                            {reqRefs.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <span className="text-xs font-medium text-slate-600">
+                                  {t.architecture.tracedReqs}:
+                                </span>
+                                {reqRefs.map((rid) => (
+                                  <Link
+                                    key={rid}
+                                    to={`/projects/${projectId}/requirements?selected=${encodeURIComponent(rid)}`}
+                                    className="rounded border border-indigo-200 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
                                   >
-                                    {alt}
-                                  </button>
+                                    {rid}
+                                  </Link>
                                 ))}
                               </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                            )}
+
+                            {(item.alternatives ?? []).length > 0 && (
+                              <div className="border-t border-slate-200 pt-2">
+                                <div className="mb-1.5 text-xs font-medium text-slate-600">
+                                  {t.architecture.alternatives} ({t.workflow.useChoiceBtn}):
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(item.alternatives ?? []).map((alt) => (
+                                    <button
+                                      key={alt}
+                                      type="button"
+                                      disabled={switchingLayer === item.layer}
+                                      onClick={() => handleSwapTechChoice(item.layer, alt)}
+                                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                                    >
+                                      {alt}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
 
-                  {/* Architecture Elements & Relationships Summary */}
                   {model && (
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
                       <h2 className="text-sm font-bold text-slate-900">
@@ -643,24 +936,28 @@ export function ArchitecturePage() {
                         {model.elements.map((el) => (
                           <div
                             key={el.id}
-                            className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1.5"
+                            className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1.5 min-w-0"
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
+                            <div className="flex items-center justify-between gap-2 min-w-0">
+                              <div className="flex items-center gap-2 min-w-0">
                                 {elementIcon(el.kind)}
-                                <span className="text-xs font-bold text-slate-900">{el.name}</span>
+                                <span className="text-xs font-bold text-slate-900 truncate">
+                                  {el.name}
+                                </span>
                               </div>
-                              <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-600">
-                                {el.kind}
+                              <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-600 shrink-0">
+                                {(t.architecture.elementKindLabels as Record<string, string>)[
+                                  el.kind
+                                ] ?? el.kind}
                               </span>
                             </div>
                             {el.technology && (
-                              <div className="font-mono text-[11px] text-indigo-700">
+                              <div className="font-mono text-xs text-indigo-700 truncate">
                                 {el.technology}
                               </div>
                             )}
                             {el.description && (
-                              <p className="text-[11px] text-slate-600">{el.description}</p>
+                              <p className="text-sm leading-relaxed text-slate-700">{el.description}</p>
                             )}
                           </div>
                         ))}
@@ -675,16 +972,16 @@ export function ArchitecturePage() {
                             {model.relationships.map((rel) => (
                               <div
                                 key={rel.id}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
                               >
-                                <span className="font-mono font-semibold text-slate-900">
-                                  {rel.source_id}
+                                <span className="font-semibold text-slate-900">
+                                  {elementMap.get(rel.source_id) ?? rel.source_id}
                                 </span>
-                                <ArrowRight className="h-3 w-3 text-indigo-600" />
-                                <span className="font-mono font-semibold text-slate-900">
-                                  {rel.target_id}
+                                <ArrowRight className="h-3 w-3 text-indigo-600" aria-hidden="true" />
+                                <span className="font-semibold text-slate-900">
+                                  {elementMap.get(rel.target_id) ?? rel.target_id}
                                 </span>
-                                {rel.label && <span className="text-slate-500">· {rel.label}</span>}
+                                {rel.label && <span className="text-slate-600">· {rel.label}</span>}
                               </div>
                             ))}
                           </div>
@@ -696,23 +993,81 @@ export function ArchitecturePage() {
               )}
             </div>
 
-            {/* Right Persistent Chatbot Dock (4 cols) */}
-            <div className="lg:col-span-4" style={{ height: '72vh', minHeight: '540px' }}>
-              {projectId ? (
-                <AgentPatchSidebar
-                  projectId={projectId}
-                  activeView={activeView}
-                  onModelUpdated={refreshAfterMutation}
-                  onSwitchView={(nextView) => {
-                    setWorkspaceTab('diagrams');
-                    setActiveView(nextView);
-                  }}
-                />
-              ) : null}
-            </div>
+            {/* Right Persistent Chatbot Dock */}
+            {!focusMode && (
+              <div
+                className={`min-w-0 ${
+                  showCodeEditor ? 'xl:col-span-4' : 'lg:col-span-4'
+                } h-[72vh] min-h-[540px]`}
+              >
+                {projectId ? (
+                  <AgentPatchSidebar
+                    projectId={projectId}
+                    activeView={activeView}
+                    onModelUpdated={refreshAfterMutation}
+                    onSwitchView={(nextView) => {
+                      setWorkspaceTab('diagrams');
+                      requestViewChange(nextView);
+                    }}
+                  />
+                ) : null}
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {/* Confirm Reset Detached Diagram */}
+      <ConfirmDialog
+        open={showResetConfirm}
+        title={t.diagramEditor.confirmResetTitle}
+        message={t.diagramEditor.confirmResetMsg}
+        confirmLabel={t.diagramEditor.resetToModel}
+        tone="warning"
+        busy={busy}
+        onConfirm={confirmResetToModel}
+        onCancel={() => setShowResetConfirm(false)}
+      />
+
+      {/* Confirm View Switch with Unsaved PUML Edits */}
+      <ConfirmDialog
+        open={pendingViewSwitch !== null}
+        title={t.common.confirmUnsavedTitle}
+        message={t.common.confirmUnsavedMsg}
+        confirmLabel={t.common.discardChanges}
+        cancelLabel={t.common.stayHere}
+        tone="warning"
+        onConfirm={() => {
+          const next = pendingViewSwitch;
+          setPendingViewSwitch(null);
+          if (next) setActiveView(next);
+        }}
+        onCancel={() => setPendingViewSwitch(null)}
+      />
+
+      {/* Confirm Re-synthesize Model */}
+      <ConfirmDialog
+        open={showSynthesizeConfirm}
+        title={t.architecture.confirmSynthesizeTitle}
+        message={t.architecture.confirmSynthesizeMsg}
+        confirmLabel={t.architecture.synthesizeBtn}
+        tone="warning"
+        busy={busy}
+        onConfirm={handleSynthesize}
+        onCancel={() => setShowSynthesizeConfirm(false)}
+      />
+
+      {/* Confirm Entering Detached Mode on First Manual PUML Save */}
+      <ConfirmDialog
+        open={showDetachConfirm}
+        title={t.diagramEditor.confirmDetachTitle}
+        message={t.diagramEditor.confirmDetachMsg}
+        confirmLabel={t.diagramEditor.confirmDetachProceed}
+        tone="warning"
+        busy={busy}
+        onConfirm={executeSaveAndRenderPuml}
+        onCancel={() => setShowDetachConfirm(false)}
+      />
     </AppShell>
   );
 }
