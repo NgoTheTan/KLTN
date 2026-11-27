@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -11,12 +11,14 @@ import {
   History,
   Lightbulb,
   Plus,
+  RotateCcw,
   Search,
   ShieldAlert,
   Sparkles,
   X,
   XCircle,
 } from 'lucide-react';
+import type { CoverageReport } from '@srs-tool/schemas';
 import {
   api,
   formatApiError,
@@ -28,8 +30,13 @@ import {
 } from '../api/client';
 import { AppShell } from '../components/AppShell';
 import { ClarificationInbox } from '../components/ClarificationInbox';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { HelpPopover } from '../components/HelpPopover';
 import { OriginBadge, StatusBadge, TierBadge } from '../components/OriginBadge';
+import { RequirementsSkeleton } from '../components/Skeleton';
 import { VersionDiffModal } from '../components/VersionDiffModal';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
+import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useI18n } from '../i18n/I18nProvider';
 
 function HighlightedQuote({ text, quote }: { text: string; quote?: string | null }) {
@@ -48,24 +55,62 @@ function HighlightedQuote({ text, quote }: { text: string; quote?: string | null
   );
 }
 
+const EARS_KEYWORDS_PATTERN =
+  '\\b(?:WHEN|WHILE|IF|WHERE|THE SYSTEM SHALL NOT|THE SYSTEM SHALL|SHALL NOT|SHALL)\\b|Khi|Trong khi|Nếu|Tại|Hệ thống phải|hệ thống phải|không được|phải';
+const EARS_KEYWORDS_SPLIT_RE = new RegExp(`(${EARS_KEYWORDS_PATTERN})`, 'g');
+const EARS_KEYWORDS_MATCH_RE = new RegExp(`^(?:${EARS_KEYWORDS_PATTERN})$`);
+
+function EarsHighlightedStatement({ text }: { text: string }) {
+  if (!text.trim()) return null;
+  const parts = text.split(EARS_KEYWORDS_SPLIT_RE);
+  return (
+    <p className="text-sm leading-relaxed text-slate-800">
+      {parts.map((part, i) =>
+        EARS_KEYWORDS_MATCH_RE.test(part) ? (
+          <span
+            key={i}
+            className="mx-0.5 inline-block rounded bg-indigo-50 px-1 py-0.5 font-mono text-xs font-semibold text-indigo-800 border border-indigo-200"
+          >
+            {part}
+          </span>
+        ) : (
+          <React.Fragment key={i}>{part}</React.Fragment>
+        ),
+      )}
+    </p>
+  );
+}
+
 export function RequirementsPage() {
   const { id: projectId } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { locale, t } = useI18n();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
 
   const [project, setProject] = useState<ProjectRecord | null>(null);
+  const [coverage, setCoverage] = useState<CoverageReport | null>(null);
   const [items, setItems] = useState<RequirementRecord[]>([]);
+  const [totalReqCount, setTotalReqCount] = useState(0);
+  const [globalUnconfirmedInferredCount, setGlobalUnconfirmedInferredCount] = useState(0);
   const [selected, setSelected] = useState<RequirementRecord | null>(null);
   const [checklist, setChecklist] = useState<ChecklistItemStatus[]>([]);
   const [questions, setQuestions] = useState<ClarificationQuestion[]>([]);
   const [glossary, setGlossary] = useState<GlossaryTerm[]>([]);
 
-  // Filters
+  // Filters + debounced search
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [originFilter, setOriginFilter] = useState('');
+  const [onlyAsr, setOnlyAsr] = useState(false);
+
+  // Bulk selection
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [showBulkRejectConfirm, setShowBulkRejectConfirm] = useState(false);
 
   // Detail edit state
   const [editStatement, setEditStatement] = useState('');
@@ -76,20 +121,36 @@ export function RequirementsPage() {
 
   // Drawers / Modals
   const [showInbox, setShowInbox] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [showDismissedSuggestions, setShowDismissedSuggestions] = useState(false);
   const [showGlossary, setShowGlossary] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showGateModal, setShowGateModal] = useState(false);
+  const [pendingSwitchId, setPendingSwitchId] = useState<string | null>(null);
+  const suggestionsDrawerRef = useDialogFocusTrap(showSuggestions);
+  const gateModalRef = useDialogFocusTrap(showGateModal);
+  const glossaryDrawerRef = useDialogFocusTrap(showGlossary);
+  const addModalRef = useDialogFocusTrap(showAddModal);
 
   // Add requirement form
   const [newType, setNewType] = useState<RequirementRecord['type']>('functional');
   const [newEars, setNewEars] = useState<RequirementRecord['earsPattern']>('ubiquitous');
   const [newStatement, setNewStatement] = useState('');
   const [newAcceptance, setNewAcceptance] = useState('');
+  const [addModalError, setAddModalError] = useState<{ title: string; hint?: string } | null>(null);
 
   // Add glossary form
   const [termVi, setTermVi] = useState('');
   const [termEn, setTermEn] = useState('');
   const [termDef, setTermDef] = useState('');
+  const [addingTerm, setAddingTerm] = useState(false);
+  const [glossaryError, setGlossaryError] = useState<{ title: string; hint?: string } | null>(null);
+
+  const [suggestionsError, setSuggestionsError] = useState<{ title: string; hint?: string } | null>(
+    null,
+  );
+  const [gateError, setGateError] = useState<{ title: string; hint?: string } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -98,75 +159,132 @@ export function RequirementsPage() {
   const [error, setError] = useState<{ title: string; hint?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadList = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const [proj, reqs, chk, qs, gls] = await Promise.all([
-        api.projects.get(projectId),
-        api.requirements.list(projectId, {
-          search,
-          type: typeFilter,
-          status: statusFilter,
-          origin: originFilter,
-        }),
-        api.projects.getChecklist(projectId).catch(() => [] as ChecklistItemStatus[]),
-        api.requirements.listQuestions(projectId).catch(() => []),
-        api.requirements.listGlossary(projectId).catch(() => []),
-      ]);
-      setProject(proj);
-      setItems(reqs);
-      setChecklist(chk);
-      setQuestions(qs);
-      setGlossary(gls);
-      setError(null);
+  // Debounce search input (300ms)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
-      const urlSelected = searchParams.get('selected');
-      const targetId = urlSelected || selected?.id || reqs[0]?.id;
-      if (targetId) {
-        const detail = await api.requirements.get(projectId, targetId).catch(() => null);
-        if (detail) {
-          setSelected(detail);
-          setEditStatement(detail.statement);
-          setEditAcceptance(detail.acceptanceCriteria ?? '');
-          setEditRationale(detail.rationale ?? '');
-          setEditPriority(detail.priority);
-          setEditEars(detail.earsPattern);
+  const applyDetailFields = (detail: RequirementRecord) => {
+    setSelected(detail);
+    setEditStatement(detail.statement);
+    setEditAcceptance(detail.acceptanceCriteria ?? '');
+    setEditRationale(detail.rationale ?? '');
+    setEditPriority(detail.priority);
+    setEditEars(detail.earsPattern);
+  };
+
+  const isDirty = useMemo(() => {
+    if (!selected) return false;
+    return (
+      editStatement !== selected.statement ||
+      editAcceptance !== (selected.acceptanceCriteria ?? '') ||
+      editRationale !== (selected.rationale ?? '') ||
+      editPriority !== selected.priority ||
+      editEars !== selected.earsPattern
+    );
+  }, [selected, editStatement, editAcceptance, editRationale, editPriority, editEars]);
+
+  useUnsavedChangesGuard(isDirty);
+
+  const loadList = useCallback(
+    async (preserveDirtySelection = false) => {
+      if (!projectId) return;
+      setLoading(true);
+      try {
+        const hasActiveFilters = Boolean(
+          debouncedSearch || typeFilter || statusFilter || originFilter,
+        );
+        const [proj, cov, reqs, allReqsMaybe, chk, qs, gls] = await Promise.all([
+          api.projects.get(projectId),
+          api.projects.getCoverage(projectId),
+          api.requirements.list(projectId, {
+            search: debouncedSearch,
+            type: typeFilter,
+            status: statusFilter,
+            origin: originFilter,
+          }),
+          hasActiveFilters
+            ? api.requirements.list(projectId, {})
+            : Promise.resolve<RequirementRecord[] | null>(null),
+          api.projects.getChecklist(projectId),
+          api.requirements.listQuestions(projectId),
+          api.requirements.listGlossary(projectId),
+        ]);
+        const allReqs = allReqsMaybe ?? reqs;
+        setProject(proj);
+        setCoverage(cov);
+        setItems(reqs);
+        setTotalReqCount(allReqs.length);
+        setGlobalUnconfirmedInferredCount(
+          allReqs.filter(
+            (r) => r.origin === 'inferred' && r.status !== 'approved' && r.status !== 'baseline',
+          ).length,
+        );
+        setChecklist(chk);
+        setQuestions(qs);
+        setGlossary(gls);
+        setError(null);
+
+        const urlSelected = searchParams.get('selected');
+        const matchedUrlId = urlSelected
+          ? allReqs.find((r) => r.id === urlSelected || r.code === urlSelected)?.id ?? urlSelected
+          : null;
+        const targetId = matchedUrlId || selected?.id || reqs[0]?.id;
+        if (targetId && (!preserveDirtySelection || targetId !== selected?.id)) {
+          const detail = await api.requirements.get(projectId, targetId);
+          applyDetailFields(detail);
+        } else if (!targetId) {
+          setSelected(null);
         }
-      } else {
-        setSelected(null);
+      } catch (err) {
+        setError(formatApiError(err, localeRef.current));
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setError(formatApiError(err, locale));
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, search, typeFilter, statusFilter, originFilter, locale]);
+    },
+    [projectId, debouncedSearch, typeFilter, statusFilter, originFilter],
+  );
 
   useEffect(() => {
     loadList();
   }, [loadList]);
 
-  const handleSelectReq = async (reqId: string) => {
-    if (!projectId) return;
-    setSearchParams({ selected: reqId });
-    setNotice(null);
-    setError(null);
-    try {
-      const detail = await api.requirements.get(projectId, reqId);
-      setSelected(detail);
-      setEditStatement(detail.statement);
-      setEditAcceptance(detail.acceptanceCriteria ?? '');
-      setEditRationale(detail.rationale ?? '');
-      setEditPriority(detail.priority);
-      setEditEars(detail.earsPattern);
-    } catch (err) {
-      setError(formatApiError(err, locale));
-    }
-  };
+  const selectRequirementById = useCallback(
+    async (reqId: string) => {
+      if (!projectId) return;
+      setSearchParams({ selected: reqId });
+      setNotice(null);
+      setError(null);
+      try {
+        const detail = await api.requirements.get(projectId, reqId);
+        applyDetailFields(detail);
+      } catch (err) {
+        setError(formatApiError(err, localeRef.current));
+      }
+    },
+    [projectId, setSearchParams],
+  );
 
-  const handleSave = async () => {
-    if (!projectId || !selected) return;
+  const handleSelectReq = useCallback(
+    (reqId: string) => {
+      if (selected?.id === reqId) return;
+      if (isDirty) {
+        setPendingSwitchId(reqId);
+        return;
+      }
+      void selectRequirementById(reqId);
+    },
+    [selected?.id, isDirty, selectRequirementById],
+  );
+
+  const visibleItems = useMemo(
+    () => (onlyAsr ? items.filter((r) => r.isAsr) : items),
+    [items, onlyAsr],
+  );
+
+  const handleSave = useCallback(async () => {
+    if (!projectId || !selected || saving) return;
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -178,15 +296,86 @@ export function RequirementsPage() {
         priority: editPriority,
         ears_pattern: editEars,
       });
-      setSelected(updated);
-      setNotice(t.common.save + ' ✓');
-      await loadList();
+      applyDetailFields(updated);
+      setNotice(`${t.common.save} ✓`);
+      await loadList(true);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setError(formatApiError(err, localeRef.current));
     } finally {
       setSaving(false);
     }
-  };
+  }, [
+    projectId,
+    selected,
+    saving,
+    editStatement,
+    editAcceptance,
+    editRationale,
+    editPriority,
+    editEars,
+    t.common.save,
+    loadList,
+  ]);
+
+  // Keyboard shortcuts: Cmd/Ctrl+S to save, Escape for drawers/modals, j/k for list nav
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && selected) {
+        e.preventDefault();
+        void handleSave();
+      } else if (e.key === 'Escape') {
+        if (showAddModal && !saving) setShowAddModal(false);
+        else if (showGlossary && !addingTerm) setShowGlossary(false);
+        else if (showSuggestions && !applyingItemId) setShowSuggestions(false);
+        else if (showGateModal && !confirmingDesign) setShowGateModal(false);
+      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'j' || e.key === 'k')) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        const isEditing =
+          tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable;
+        const modalOpen =
+          showAddModal ||
+          showGlossary ||
+          showSuggestions ||
+          showGateModal ||
+          showInbox ||
+          showDiff ||
+          showBulkRejectConfirm ||
+          pendingSwitchId !== null;
+        if (isEditing || modalOpen || visibleItems.length === 0) return;
+        e.preventDefault();
+        const currentIdx = selected ? visibleItems.findIndex((r) => r.id === selected.id) : -1;
+        const nextIdx =
+          e.key === 'j'
+            ? currentIdx < visibleItems.length - 1
+              ? currentIdx + 1
+              : 0
+            : currentIdx > 0
+              ? currentIdx - 1
+              : visibleItems.length - 1;
+        handleSelectReq(visibleItems[nextIdx]!.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    selected,
+    handleSave,
+    handleSelectReq,
+    visibleItems,
+    showAddModal,
+    saving,
+    showGlossary,
+    addingTerm,
+    showSuggestions,
+    applyingItemId,
+    showGateModal,
+    confirmingDesign,
+    showInbox,
+    showDiff,
+    showBulkRejectConfirm,
+    pendingSwitchId,
+  ]);
 
   const handleStatusAction = async (
     nextStatus: 'approved' | 'rejected',
@@ -201,8 +390,13 @@ export function RequirementsPage() {
         status: nextStatus,
         confirm_inferred: confirmInferred,
       });
-      setSelected(updated);
-      await loadList();
+      applyDetailFields(updated);
+      setNotice(
+        nextStatus === 'approved'
+          ? t.requirements.approvedSingleNotice
+          : t.requirements.rejectedSingleNotice,
+      );
+      await loadList(true);
     } catch (err) {
       setError(formatApiError(err, locale));
     } finally {
@@ -210,10 +404,95 @@ export function RequirementsPage() {
     }
   };
 
+  const handleBulkApprove = async () => {
+    if (!projectId || selectedIds.size === 0 || bulkBusy) return;
+    const selectedArr = Array.from(selectedIds);
+    const skippedInferredIds = selectedArr.filter((reqId) => {
+      const req = items.find((r) => r.id === reqId);
+      return req?.origin === 'inferred' && req.status !== 'approved' && req.status !== 'baseline';
+    });
+    const eligibleIds = selectedArr.filter((reqId) => !skippedInferredIds.includes(reqId));
+
+    if (eligibleIds.length === 0) {
+      if (skippedInferredIds.length > 0) {
+        setNotice(`${t.requirements.bulkSkippedInferredNotice} (${skippedInferredIds.length})`);
+      }
+      return;
+    }
+
+    setBulkBusy(true);
+    setError(null);
+    setNotice(null);
+    let succeededCount = 0;
+    const failedIds: string[] = [];
+
+    for (const reqId of eligibleIds) {
+      try {
+        await api.requirements.update(projectId, reqId, {
+          status: 'approved',
+        });
+        succeededCount += 1;
+      } catch {
+        failedIds.push(reqId);
+      }
+    }
+
+    setSelectedIds(new Set([...failedIds, ...skippedInferredIds]));
+    if (succeededCount > 0) {
+      await loadList(true);
+    }
+    const noticeParts: string[] = [];
+    if (succeededCount > 0) {
+      noticeParts.push(`${t.requirements.bulkApprovedNotice} (${succeededCount})`);
+    }
+    if (skippedInferredIds.length > 0) {
+      noticeParts.push(`${t.requirements.bulkSkippedInferredNotice} (${skippedInferredIds.length})`);
+    }
+    if (noticeParts.length > 0) {
+      setNotice(noticeParts.join(' · '));
+    }
+    if (failedIds.length > 0) {
+      setError({ title: `${t.requirements.bulkPartialFailError} (${failedIds.length})` });
+    }
+    setBulkBusy(false);
+  };
+
+  const executeBulkReject = async () => {
+    if (!projectId || selectedIds.size === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    setError(null);
+    setNotice(null);
+    let succeededCount = 0;
+    const failedIds: string[] = [];
+
+    for (const reqId of selectedIds) {
+      try {
+        await api.requirements.update(projectId, reqId, {
+          status: 'rejected',
+        });
+        succeededCount += 1;
+      } catch {
+        failedIds.push(reqId);
+      }
+    }
+
+    setSelectedIds(new Set(failedIds));
+    if (succeededCount > 0) {
+      await loadList(true);
+      setNotice(`${t.requirements.bulkRejectedNotice} (${succeededCount})`);
+    }
+    if (failedIds.length > 0) {
+      setError({ title: `${t.requirements.bulkPartialFailError} (${failedIds.length})` });
+    }
+    setShowBulkRejectConfirm(false);
+    setBulkBusy(false);
+  };
+
   const handleCreateReq = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!projectId || !newStatement.trim()) return;
+    if (!projectId || !newStatement.trim() || saving) return;
     setSaving(true);
+    setAddModalError(null);
     try {
       const created = await api.requirements.create(projectId, {
         type: newType,
@@ -227,9 +506,9 @@ export function RequirementsPage() {
       setNewStatement('');
       setNewAcceptance('');
       await loadList();
-      await handleSelectReq(created.id);
+      await selectRequirementById(created.id);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setAddModalError(formatApiError(err, locale));
     } finally {
       setSaving(false);
     }
@@ -238,7 +517,7 @@ export function RequirementsPage() {
   const handleApplySuggestion = async (item: ChecklistItemStatus) => {
     if (!projectId) return;
     setApplyingItemId(item.id);
-    setError(null);
+    setSuggestionsError(null);
     setNotice(null);
     try {
       const created = await api.projects.applyChecklistTemplate(projectId, item.id, {
@@ -248,41 +527,42 @@ export function RequirementsPage() {
       setNotice(t.workflow.addedSuggestion);
       await loadList();
       if (created?.id) {
-        await handleSelectReq(created.id);
+        await selectRequirementById(created.id);
       }
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setSuggestionsError(formatApiError(err, locale));
     } finally {
       setApplyingItemId(null);
     }
   };
 
-  const handleSkipChecklist = async (item: ChecklistItemStatus) => {
+  const handleToggleChecklistNa = async (item: ChecklistItemStatus, notApplicable: boolean) => {
     if (!projectId) return;
     setApplyingItemId(item.id);
+    setSuggestionsError(null);
     try {
       await api.projects.updateChecklistItem(projectId, item.id, {
-        not_applicable: true,
-        reason: 'Dismissed during Step 2 review',
+        not_applicable: notApplicable,
+        reason: notApplicable ? t.requirements.dismissedReasonDefault : undefined,
       });
-      await loadList();
+      await loadList(true);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setSuggestionsError(formatApiError(err, locale));
     } finally {
       setApplyingItemId(null);
     }
   };
 
   const handleConfirmRequirementsAndDesign = async () => {
-    if (!projectId) return;
+    if (!projectId || confirmingDesign) return;
     setConfirmingDesign(true);
-    setError(null);
+    setGateError(null);
     try {
       await api.projects.confirmRequirements(projectId);
-      setNotice(t.workflow.confirmSuccess);
+      setShowGateModal(false);
       navigate(`/projects/${projectId}/architecture`);
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setGateError(formatApiError(err, locale));
     } finally {
       setConfirmingDesign(false);
     }
@@ -290,7 +570,9 @@ export function RequirementsPage() {
 
   const handleAddGlossary = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!projectId || (!termVi.trim() && !termEn.trim())) return;
+    if (!projectId || (!termVi.trim() && !termEn.trim()) || addingTerm) return;
+    setAddingTerm(true);
+    setGlossaryError(null);
     try {
       await api.requirements.addGlossary(projectId, {
         term_vi: termVi.trim(),
@@ -302,96 +584,152 @@ export function RequirementsPage() {
       setTermDef('');
       setGlossary(await api.requirements.listGlossary(projectId));
     } catch (err) {
-      setError(formatApiError(err, locale));
+      setGlossaryError(formatApiError(err, locale));
+    } finally {
+      setAddingTerm(false);
     }
+  };
+
+  const toggleSelectItem = (reqId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(reqId)) next.delete(reqId);
+      else next.add(reqId);
+      return next;
+    });
   };
 
   const pendingQuestionsCount = questions.filter((q) => q.status === 'pending').length;
   const openSuggestions = checklist.filter(
     (c) => c.status === 'missing' || c.status === 'mentioned',
   );
+  const dismissedSuggestions = checklist.filter((c) => c.status === 'not_applicable');
+  const unconfirmedInferredCount = globalUnconfirmedInferredCount;
+  const coverageGaps = (coverage?.unmapped ?? 0) + (coverage?.unresolved ?? 0);
+  const gateAllClear =
+    coverageGaps === 0 && pendingQuestionsCount === 0 && unconfirmedInferredCount === 0;
 
   return (
-    <AppShell projectName={project?.name}>
+    <AppShell projectName={project?.name} hasUnsavedChanges={isDirty}>
       <div className="space-y-5">
         {/* Step 2 Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="space-y-1">
             <h1 className="text-lg font-bold text-slate-900">{t.workflow.step2Title}</h1>
-            <p className="text-xs text-slate-600">{t.workflow.step2Desc}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs text-slate-600">{t.workflow.step2Desc}</p>
+              <HelpPopover
+                label={t.requirements.helpBtn}
+                title={t.requirements.helpTitle}
+                showLabel
+                align="left"
+                items={[
+                  { term: t.requirements.helpEarsTerm, desc: t.requirements.helpEarsDesc },
+                  { term: t.requirements.helpIncoseTerm, desc: t.requirements.helpIncoseDesc },
+                  { term: t.requirements.helpAsrTerm, desc: t.requirements.helpAsrDesc },
+                  { term: t.origin.explicit, desc: t.origin.explicitDesc },
+                  { term: t.origin.inferred, desc: t.origin.inferredDesc },
+                ]}
+                footer={t.requirements.helpShortcuts}
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {pendingQuestionsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSuggestionsError(null);
+                setShowSuggestions(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              <span>{t.requirements.suggestionsDrawerBtn}</span>
+              {openSuggestions.length > 0 && (
+                <span className="rounded-full bg-indigo-200/80 px-1.5 py-0.5 font-mono text-xs tabular-nums">
+                  {openSuggestions.length}
+                </span>
+              )}
+            </button>
+
+            {questions.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowInbox(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 ${
+                  pendingQuestionsCount > 0
+                    ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 focus-visible:ring-amber-500'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-indigo-500'
+                }`}
               >
                 <HelpCircle className="h-3.5 w-3.5" />
                 {t.requirements.clarificationInbox}
-                <span className="rounded-full bg-amber-200/80 px-1.5 py-0.5 font-mono text-[10px]">
-                  {pendingQuestionsCount}
-                </span>
+                {pendingQuestionsCount > 0 && (
+                  <span className="rounded-full bg-amber-200/80 px-1.5 py-0.5 font-mono text-xs tabular-nums">
+                    {pendingQuestionsCount}
+                  </span>
+                )}
               </button>
             )}
+
             <button
               type="button"
-              onClick={() => setShowGlossary(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => {
+                setGlossaryError(null);
+                setShowGlossary(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <BookOpen className="h-3.5 w-3.5 text-indigo-600" />
               {t.requirements.glossaryBtn} ({glossary.length})
             </button>
+
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {t.requirements.addRequirement}
-            </button>
-            <button
-              type="button"
-              disabled={confirmingDesign || items.length === 0}
-              onClick={handleConfirmRequirementsAndDesign}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+              disabled={confirmingDesign || totalReqCount === 0}
+              onClick={() => {
+                setGateError(null);
+                setShowGateModal(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" />
-              <span>
-                {confirmingDesign ? t.workflow.confirmingDesign : t.workflow.confirmAndDesign}
-              </span>
+              <span>{t.workflow.confirmAndDesign}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Search & Compact Filters */}
+        {/* Search & Filters */}
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500" />
             <input
               type="text"
+              aria-label={t.common.search}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.common.search}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
 
           <select
+            aria-label={t.requirements.filterType}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
           >
             <option value="">{t.requirements.filterType}: {t.common.all}</option>
-            <option value="functional">functional</option>
-            <option value="non-functional">non-functional</option>
-            <option value="constraint">constraint</option>
-            <option value="interface">interface</option>
+            <option value="functional">{t.requirements.typeLabels.functional}</option>
+            <option value="non-functional">{t.requirements.typeLabels['non-functional']}</option>
+            <option value="constraint">{t.requirements.typeLabels.constraint}</option>
+            <option value="interface">{t.requirements.typeLabels.interface}</option>
           </select>
 
           <select
+            aria-label={t.requirements.filterOrigin}
             value={originFilter}
             onChange={(e) => setOriginFilter(e.target.value)}
             className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
@@ -403,28 +741,49 @@ export function RequirementsPage() {
           </select>
 
           <select
+            aria-label={t.requirements.filterStatus}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
           >
             <option value="">{t.requirements.filterStatus}: {t.common.all}</option>
-            <option value="candidate">candidate</option>
-            <option value="needs_clarification">needs_clarification</option>
-            <option value="normalized">normalized</option>
-            <option value="approved">approved</option>
-            <option value="baseline">baseline</option>
+            <option value="candidate">{t.status.candidate}</option>
+            <option value="needs_clarification">{t.status.needs_clarification}</option>
+            <option value="normalized">{t.status.normalized}</option>
+            <option value="approved">{t.status.approved}</option>
+            <option value="baseline">{t.status.baseline}</option>
           </select>
+
+          <button
+            type="button"
+            aria-pressed={onlyAsr}
+            onClick={() => setOnlyAsr((v) => !v)}
+            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              onlyAsr
+                ? 'border-purple-300 bg-purple-50 text-purple-800'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {t.requirements.onlyAsr}
+          </button>
         </div>
 
         {notice && (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
+          >
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             <span>{notice}</span>
           </div>
         )}
 
         {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+          >
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
             <div>
               <div className="font-semibold">{error.title}</div>
@@ -433,362 +792,710 @@ export function RequirementsPage() {
           </div>
         )}
 
-        {/* 3-Column Guided Review Workspace */}
-        <div className="grid gap-5 lg:grid-cols-12">
-          {/* Column 1: Requirements List (4 cols) */}
-          <div className="space-y-2 lg:col-span-4">
-            <div className="flex items-center justify-between px-1 text-xs font-semibold text-slate-700">
-              <span>
-                {t.nav.requirements} ({items.length})
-              </span>
-            </div>
-
-            <div className="max-h-[72vh] space-y-2 overflow-y-auto pr-1">
-              {loading ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
-                  {t.common.loading}
-                </div>
-              ) : items.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-                  {t.common.noData}
-                </div>
-              ) : (
-                items.map((r) => {
-                  const active = selected?.id === r.id;
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => handleSelectReq(r.id)}
-                      className={`w-full rounded-xl border p-3.5 text-left transition-all ${
-                        active
-                          ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30'
-                          : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-indigo-700">
-                            {r.code}
-                          </span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-slate-600">
-                            {r.priority}
-                          </span>
-                          {r.isAsr && (
-                            <span className="rounded bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700">
-                              ASR
-                            </span>
-                          )}
-                        </div>
-                        <span className="font-mono text-[11px] font-semibold text-slate-500">
-                          {r.qualityScore ?? 0}/100
-                        </span>
-                      </div>
-
-                      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-800">
-                        {r.statement}
-                      </p>
-
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        <OriginBadge origin={r.origin} />
-                        <StatusBadge status={r.status} />
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Column 2: Selected Requirement Detail & Traceability (4 cols) */}
-          <div className="lg:col-span-4">
-            {!selected ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500 shadow-xs">
-                {t.requirements.selectPrompt}
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-base font-bold text-slate-900">
-                        {selected.code}
-                      </span>
-                      <OriginBadge origin={selected.origin} />
-                      <StatusBadge status={selected.status} />
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <TierBadge tier={selected.resolvedBy} />
-                      <span className="text-[11px] text-slate-500">
-                        {t.requirements.qualityScore}:{' '}
-                        <strong className="text-slate-900">{selected.qualityScore ?? 0}/100</strong>
-                      </span>
-                    </div>
-                  </div>
-
+        {/* 2-Column Master-Detail Workbench (5/7 split) */}
+        {loading ? (
+          <RequirementsSkeleton />
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-12">
+            {/* Master List (5 cols) */}
+            <div className="min-w-0 space-y-2.5 lg:col-span-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                <span className="font-semibold text-slate-700 tabular-nums">
+                  {t.nav.requirements} ({visibleItems.length})
+                </span>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowDiff(true)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                    onClick={() => {
+                      setAddModalError(null);
+                      setShowAddModal(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
-                    <History className="h-3.5 w-3.5" />
-                    {t.requirements.historyDiffBtn}
+                    <Plus className="h-3 w-3" />
+                    {t.requirements.addRequirement}
                   </button>
-                </div>
-
-                {selected.origin === 'inferred' &&
-                  selected.status !== 'approved' &&
-                  selected.status !== 'baseline' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                      <span>{t.requirements.inferredWarning}</span>
-                    </div>
+                  {visibleItems.length > 0 && (
                     <button
                       type="button"
-                      disabled={saving}
-                      onClick={() => handleStatusAction('approved', true)}
-                      className="rounded-lg bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700"
+                      onClick={() =>
+                        setSelectedIds(
+                          selectedIds.size === visibleItems.length
+                            ? new Set()
+                            : new Set(visibleItems.map((i) => i.id)),
+                        )
+                      }
+                      className="text-xs font-medium text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                     >
-                      {t.requirements.confirmInferredBtn}
+                      {selectedIds.size === visibleItems.length
+                        ? t.requirements.clearSelection
+                        : t.requirements.selectAll}
                     </button>
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-indigo-700">
-                    {t.requirements.normalizedStatement}
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={editStatement}
-                    onChange={(e) => setEditStatement(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none"
-                  />
-                  {selected.statementOriginal && (
-                    <div className="rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-600 border border-slate-200">
-                      <strong className="text-slate-800">{t.requirements.originalStatement}:</strong>{' '}
-                      {selected.statementOriginal}
-                    </div>
                   )}
                 </div>
+              </div>
 
-                {/* Source Traceability */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                    <FileText className="h-3.5 w-3.5" />
-                    {t.requirements.sourceSegments}
-                  </div>
-                  {selected.sources && selected.sources.length > 0 ? (
-                    <div className="max-h-32 space-y-1.5 overflow-y-auto pr-1">
-                      {selected.sources.map((src, i) => (
-                        <div
-                          key={`${src.segmentId}-${i}`}
-                          className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700"
-                        >
-                          {src.segment?.text ? (
-                            <HighlightedQuote text={src.segment.text} quote={src.quote} />
-                          ) : (
-                            src.quote || src.segmentId
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3 text-[11px] text-slate-500">
-                      {t.requirements.noSources}
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                      {t.requirements.filterEars}
-                    </label>
-                    <select
-                      value={editEars}
-                      onChange={(e) =>
-                        setEditEars(e.target.value as RequirementRecord['earsPattern'])
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                    >
-                      <option value="ubiquitous">ubiquitous</option>
-                      <option value="event-driven">event-driven</option>
-                      <option value="state-driven">state-driven</option>
-                      <option value="optional">optional</option>
-                      <option value="unwanted">unwanted</option>
-                      <option value="complex">complex</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                      {t.requirements.priority}
-                    </label>
-                    <select
-                      value={editPriority}
-                      onChange={(e) =>
-                        setEditPriority(e.target.value as RequirementRecord['priority'])
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                    >
-                      <option value="must">must</option>
-                      <option value="should">should</option>
-                      <option value="could">could</option>
-                      <option value="wont">wont</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                    {t.requirements.acceptanceCriteria}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={editAcceptance}
-                    onChange={(e) => setEditAcceptance(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-
-                {selected.issues && selected.issues.length > 0 && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs">
-                    <div className="mb-1 font-semibold text-amber-800">
-                      {t.requirements.incoseIssues}
-                    </div>
-                    <ul className="list-disc space-y-0.5 pl-4 text-amber-700">
-                      {selected.issues.map((iss, idx) => (
-                        <li key={idx}>{iss}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              {selectedIds.size > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs">
+                  <span className="font-semibold text-indigo-900 tabular-nums">
+                    {selectedIds.size} {t.requirements.bulkSelectedCount}
+                  </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={saving}
-                      onClick={() => handleStatusAction('approved', selected.origin === 'inferred')}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      disabled={bulkBusy}
+                      onClick={handleBulkApprove}
+                      className="rounded-lg bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
                     >
-                      <Check className="h-3.5 w-3.5" />
-                      {t.requirements.approveBtn}
+                      {t.requirements.bulkApprove}
                     </button>
                     <button
                       type="button"
-                      disabled={saving}
-                      onClick={() => handleStatusAction('rejected')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                      disabled={bulkBusy}
+                      onClick={() => setShowBulkRejectConfirm(true)}
+                      className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 font-medium text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
                     >
-                      <XCircle className="h-3.5 w-3.5" />
-                      {t.requirements.rejectBtn}
+                      {t.requirements.bulkReject}
                     </button>
                   </div>
-
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={handleSave}
-                    className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    {saving ? t.common.saving : t.common.save}
-                  </button>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
 
-          {/* Column 3: Platform Template Suggestions (4 cols) */}
-          <div className="space-y-3 lg:col-span-4">
-            <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-xs space-y-3">
-              <div className="flex items-start gap-2.5 border-b border-slate-100 pb-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                  <Lightbulb className="h-4 w-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    {t.workflow.suggestionsTitle} ({openSuggestions.length})
-                  </h2>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
-                    {t.workflow.suggestionsSubtitle}
-                  </p>
-                </div>
-              </div>
-
-              <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
-                {openSuggestions.length === 0 ? (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800 flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>{t.workflow.suggestionsEmpty}</span>
+              <div className="max-h-[72vh] space-y-2 overflow-y-auto pr-1">
+                {visibleItems.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
+                    {t.common.noData}
                   </div>
                 ) : (
-                  openSuggestions.map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="text-xs font-bold text-slate-900">
-                          {locale === 'en' ? item.topic.en : item.topic.vi}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700">
-                            {item.platform}
-                          </span>
-                          <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                            {item.level}
-                          </span>
-                        </div>
-                      </div>
-
-                      {item.suggested_statement && (
-                        <p className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-700">
-                          {item.suggested_statement}
-                        </p>
-                      )}
-
-                      {item.default_metric && (
-                        <div className="font-mono text-[10px] text-slate-500">
-                          Metric: {item.default_metric}
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between gap-2 pt-1">
+                  visibleItems.map((r) => {
+                    const active = selected?.id === r.id;
+                    const checked = selectedIds.has(r.id);
+                    return (
+                      <div
+                        key={r.id}
+                        className={`flex items-start gap-2.5 rounded-xl border p-3.5 transition-all ${
+                          active
+                            ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30'
+                            : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`${t.requirements.selectAll}: ${r.code}`}
+                          checked={checked}
+                          onChange={() => toggleSelectItem(r.id)}
+                          className="mt-1 h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
                         <button
                           type="button"
-                          disabled={applyingItemId === item.id}
-                          onClick={() => handleSkipChecklist(item)}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+                          onClick={() => handleSelectReq(r.id)}
+                          className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                         >
-                          {t.projectDetail.markNa}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={applyingItemId === item.id}
-                          onClick={() => handleApplySuggestion(item)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                        >
-                          <Plus className="h-3 w-3" />
-                          {t.workflow.addSuggestion}
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold text-indigo-700">
+                                {r.code}
+                              </span>
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">
+                                {t.requirements.priorityShort[r.priority] ?? r.priority}
+                              </span>
+                              {r.isAsr && (
+                                <span className="rounded bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-xs font-semibold text-purple-700">
+                                  ASR
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono text-xs font-semibold text-slate-600 tabular-nums">
+                              {r.qualityScore ?? 0}/100
+                            </span>
+                          </div>
+
+                          <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-slate-800">
+                            {r.statement}
+                          </p>
+
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <OriginBadge origin={r.origin} />
+                            <StatusBadge status={r.status} />
+                          </div>
                         </button>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
+
+            {/* EARS Specification Sheet Detail (7 cols) */}
+            <div className="min-w-0 lg:col-span-7">
+              {!selected ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500 shadow-xs">
+                  {t.requirements.selectPrompt}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3.5">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-base font-bold text-slate-900">
+                          {selected.code}
+                        </span>
+                        <OriginBadge origin={selected.origin} />
+                        <StatusBadge status={selected.status} />
+                        {isDirty && (
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            {t.requirements.unsavedChanges}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <TierBadge tier={selected.resolvedBy} />
+                        <span className="text-xs text-slate-600 tabular-nums">
+                          {t.requirements.qualityScore}:{' '}
+                          <strong className="text-slate-900">{selected.qualityScore ?? 0}/100</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowDiff(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      {t.requirements.historyDiffBtn}
+                    </button>
+                  </div>
+
+                  {selected.origin === 'inferred' &&
+                    selected.status !== 'approved' &&
+                    selected.status !== 'baseline' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                          <span>{t.requirements.inferredWarning}</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleStatusAction('approved', true)}
+                          className="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
+                        >
+                          {t.requirements.confirmInferredBtn}
+                        </button>
+                      </div>
+                    )}
+
+                  {/* EARS Clause Structure Preview + Editable Statement */}
+                  <div className="space-y-2.5">
+                    <div className="rounded-xl border border-indigo-100 bg-slate-50/80 p-3 space-y-1">
+                      <div className="text-xs font-semibold text-indigo-800">
+                        {t.requirements.earsPreviewLabel} ({t.requirements.earsLabels[editEars]})
+                      </div>
+                      <EarsHighlightedStatement text={editStatement} />
+                    </div>
+
+                    <label
+                      htmlFor="req-statement-editor"
+                      className="block text-xs font-semibold text-slate-800"
+                    >
+                      {t.requirements.normalizedStatement}
+                    </label>
+                    <textarea
+                      id="req-statement-editor"
+                      rows={4}
+                      value={editStatement}
+                      onChange={(e) => setEditStatement(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                    {selected.statementOriginal && (
+                      <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 border border-slate-200">
+                        <strong className="text-slate-800">{t.requirements.originalStatement}:</strong>{' '}
+                        {selected.statementOriginal}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Source Traceability */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                      <FileText className="h-3.5 w-3.5" />
+                      {t.requirements.sourceSegments}
+                    </div>
+                    {selected.sources && selected.sources.length > 0 ? (
+                      <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                        {selected.sources.map((src, i) => (
+                          <div
+                            key={`${src.segmentId}-${i}`}
+                            className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"
+                          >
+                            {src.segment?.text ? (
+                              <HighlightedQuote text={src.segment.text} quote={src.quote} />
+                            ) : (
+                              src.quote || src.segmentId
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3 text-xs text-slate-600">
+                        {t.requirements.noSources}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="req-ears-select"
+                        className="mb-1 block text-xs font-medium text-slate-700"
+                      >
+                        {t.requirements.filterEars}
+                      </label>
+                      <select
+                        id="req-ears-select"
+                        value={editEars}
+                        onChange={(e) =>
+                          setEditEars(e.target.value as RequirementRecord['earsPattern'])
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                      >
+                        <option value="ubiquitous">{t.requirements.earsLabels.ubiquitous}</option>
+                        <option value="event-driven">
+                          {t.requirements.earsLabels['event-driven']}
+                        </option>
+                        <option value="state-driven">
+                          {t.requirements.earsLabels['state-driven']}
+                        </option>
+                        <option value="optional">{t.requirements.earsLabels.optional}</option>
+                        <option value="unwanted">{t.requirements.earsLabels.unwanted}</option>
+                        <option value="complex">{t.requirements.earsLabels.complex}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="req-priority-select"
+                        className="mb-1 block text-xs font-medium text-slate-700"
+                      >
+                        {t.requirements.priority}
+                      </label>
+                      <select
+                        id="req-priority-select"
+                        value={editPriority}
+                        onChange={(e) =>
+                          setEditPriority(e.target.value as RequirementRecord['priority'])
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                      >
+                        <option value="must">{t.requirements.priorityLabels.must}</option>
+                        <option value="should">{t.requirements.priorityLabels.should}</option>
+                        <option value="could">{t.requirements.priorityLabels.could}</option>
+                        <option value="wont">{t.requirements.priorityLabels.wont}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="req-ac-editor"
+                        className="mb-1 block text-xs font-medium text-slate-700"
+                      >
+                        {t.requirements.acceptanceCriteria}
+                      </label>
+                      <textarea
+                        id="req-ac-editor"
+                        rows={3}
+                        value={editAcceptance}
+                        onChange={(e) => setEditAcceptance(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="req-rationale-editor"
+                        className="mb-1 block text-xs font-medium text-slate-700"
+                      >
+                        {t.requirements.rationale}
+                      </label>
+                      <textarea
+                        id="req-rationale-editor"
+                        rows={3}
+                        value={editRationale}
+                        onChange={(e) => setEditRationale(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    </div>
+                  </div>
+
+                  {selected.issues && selected.issues.length > 0 && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs">
+                      <div className="mb-1 font-semibold text-amber-800">
+                        {t.requirements.incoseIssues}
+                      </div>
+                      <ul className="list-disc space-y-0.5 pl-4 text-amber-800">
+                        {selected.issues.map((iss, idx) => (
+                          <li key={`${iss}-${idx}`}>{iss}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() =>
+                          handleStatusAction('approved', selected.origin === 'inferred')
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        {t.requirements.approveBtn}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleStatusAction('rejected')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        {t.requirements.rejectBtn}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleSave}
+                      className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                    >
+                      <span>{saving ? t.common.saving : t.common.save}</span>
+                      <kbd className="hidden sm:inline rounded bg-indigo-700 px-1.5 py-0.5 font-mono text-xs text-indigo-100">
+                        {t.diagramEditor.saveShortcutHint}
+                      </kbd>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Platform Template Suggestions Drawer */}
+      {showSuggestions && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="suggestions-drawer-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !applyingItemId) setShowSuggestions(false);
+          }}
+        >
+          <div
+            ref={suggestionsDrawerRef}
+            tabIndex={-1}
+            className="flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-2xl focus:outline-none"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                  <Lightbulb className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 id="suggestions-drawer-title" className="text-base font-bold text-slate-900">
+                    {t.workflow.suggestionsTitle} ({openSuggestions.length})
+                  </h2>
+                  <p className="text-xs text-slate-600">{t.workflow.suggestionsSubtitle}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={t.common.close}
+                onClick={() => setShowSuggestions(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-5">
+              {suggestionsError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                >
+                  <div className="font-semibold">{suggestionsError.title}</div>
+                  {suggestionsError.hint && (
+                    <div className="mt-0.5 text-rose-700">{suggestionsError.hint}</div>
+                  )}
+                </div>
+              )}
+
+              {openSuggestions.length === 0 ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800 flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>{t.workflow.suggestionsEmpty}</span>
+                </div>
+              ) : (
+                openSuggestions.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-xs font-bold text-slate-900">
+                        {locale === 'en' ? item.topic.en : item.topic.vi}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-xs font-semibold uppercase text-indigo-700">
+                          {item.platform}
+                        </span>
+                        <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                          {t.requirements.levelLabels[item.level] ?? item.level}
+                        </span>
+                      </div>
+                    </div>
+
+                    {item.suggested_statement && (
+                      <p className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs leading-relaxed text-slate-700">
+                        {item.suggested_statement}
+                      </p>
+                    )}
+
+                    {item.default_metric && (
+                      <div className="font-mono text-xs text-slate-600">
+                        {t.requirements.metricLabel}: {item.default_metric}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={applyingItemId === item.id}
+                        onClick={() => handleToggleChecklistNa(item, true)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                      >
+                        {t.projectDetail.markNa}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={applyingItemId === item.id}
+                        onClick={() => handleApplySuggestion(item)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {t.workflow.addSuggestion}
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {dismissedSuggestions.length > 0 && (
+                <div className="pt-2 border-t border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setShowDismissedSuggestions((s) => !s)}
+                    className="rounded text-xs font-semibold text-slate-600 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    {showDismissedSuggestions
+                      ? t.requirements.hideDismissed
+                      : `${t.requirements.showDismissed} (${dismissedSuggestions.length})`}
+                  </button>
+                  {showDismissedSuggestions && (
+                    <div className="mt-2 space-y-2">
+                      {dismissedSuggestions.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs"
+                        >
+                          <span className="text-slate-700">
+                            {locale === 'en' ? item.topic.en : item.topic.vi}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={applyingItemId === item.id}
+                            onClick={() => handleToggleChecklistNa(item, false)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            {t.projectDetail.reopenItem}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Pre-flight Baseline Gate Readiness Modal */}
+      {showGateModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="gate-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !confirmingDesign) setShowGateModal(false);
+          }}
+        >
+          <div
+            ref={gateModalRef}
+            tabIndex={-1}
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4 focus:outline-none"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h2 id="gate-modal-title" className="text-base font-bold text-slate-900">
+                  {t.requirements.gateModalTitle}
+                </h2>
+                <p className="mt-1 text-xs text-slate-600">{t.requirements.gateModalDesc}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={t.common.close}
+                onClick={() => setShowGateModal(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/70 text-xs">
+              <div className="flex items-center justify-between gap-2 p-3.5">
+                <div>
+                  <div className="font-semibold text-slate-900">
+                    {t.requirements.gateCoverageLabel}
+                  </div>
+                  <div className="text-slate-600 tabular-nums">
+                    {Math.round(coverage?.coverage_pct ?? 100)}% ({coverageGaps}{' '}
+                    {t.projectDetail.filterUnresolved}/{t.projectDetail.filterUnmapped})
+                  </div>
+                </div>
+                {coverageGaps > 0 ? (
+                  <Link
+                    to={`/projects/${projectId}`}
+                    onClick={() => setShowGateModal(false)}
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                  >
+                    {t.requirements.gateGoStep1}
+                  </Link>
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 p-3.5">
+                <div>
+                  <div className="font-semibold text-slate-900">
+                    {t.requirements.gateQuestionsLabel}
+                  </div>
+                  <div className="text-slate-600 tabular-nums">{pendingQuestionsCount}</div>
+                </div>
+                {pendingQuestionsCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowGateModal(false);
+                      setShowInbox(true);
+                    }}
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                  >
+                    {t.requirements.gateOpenInbox}
+                  </button>
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 p-3.5">
+                <div>
+                  <div className="font-semibold text-slate-900">
+                    {t.requirements.gateInferredLabel}
+                  </div>
+                  <div className="text-slate-600 tabular-nums">{unconfirmedInferredCount}</div>
+                </div>
+                {unconfirmedInferredCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setDebouncedSearch('');
+                      setTypeFilter('');
+                      setStatusFilter('');
+                      setOriginFilter('inferred');
+                      setShowGateModal(false);
+                    }}
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                  >
+                    {t.requirements.gateFilterInferred}
+                  </button>
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                )}
+              </div>
+            </div>
+
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                gateAllClear
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-amber-200 bg-amber-50 text-amber-900'
+              }`}
+            >
+              {gateAllClear ? t.requirements.gateAllClear : t.requirements.gateHasBlockers}
+            </div>
+
+            {gateError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+              >
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div>
+                  <div className="font-semibold">{gateError.title}</div>
+                  {gateError.hint && <div className="mt-0.5 text-rose-700">{gateError.hint}</div>}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                disabled={confirmingDesign}
+                onClick={() => setShowGateModal(false)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={confirmingDesign || !gateAllClear}
+                onClick={handleConfirmRequirementsAndDesign}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {confirmingDesign ? t.workflow.confirmingDesign : t.requirements.gateProceedConfirm}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Clarification Inbox Drawer */}
       <ClarificationInbox
         open={showInbox}
         questions={questions}
         onClose={() => setShowInbox(false)}
-        onAnswered={loadList}
+        onAnswered={() => loadList(true)}
       />
 
       {/* Version History & Diff Modal */}
@@ -805,24 +1512,49 @@ export function RequirementsPage() {
 
       {/* Bilingual Glossary Drawer */}
       {showGlossary && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-xs">
-          <div className="flex h-full w-full max-w-lg flex-col border-l border-slate-200 bg-white shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="glossary-drawer-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !addingTerm) setShowGlossary(false);
+          }}
+        >
+          <div
+            ref={glossaryDrawerRef}
+            tabIndex={-1}
+            className="flex h-full w-full max-w-lg flex-col border-l border-slate-200 bg-white shadow-2xl focus:outline-none"
+          >
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div className="flex items-center gap-2">
                 <BookOpen className="h-5 w-5 text-indigo-600" />
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 id="glossary-drawer-title" className="text-base font-semibold text-slate-900">
                   {t.requirements.glossaryTitle}
                 </h2>
               </div>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setShowGlossary(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="flex-1 space-y-4 overflow-y-auto p-5 bg-slate-50/50">
+              {glossaryError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                >
+                  <div className="font-semibold">{glossaryError.title}</div>
+                  {glossaryError.hint && (
+                    <div className="mt-0.5 text-rose-700">{glossaryError.hint}</div>
+                  )}
+                </div>
+              )}
+
               <form
                 onSubmit={handleAddGlossary}
                 className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs"
@@ -830,6 +1562,7 @@ export function RequirementsPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="text"
+                    aria-label={t.requirements.termVi}
                     value={termVi}
                     onChange={(e) => setTermVi(e.target.value)}
                     placeholder={t.requirements.termVi}
@@ -837,6 +1570,7 @@ export function RequirementsPage() {
                   />
                   <input
                     type="text"
+                    aria-label={t.requirements.termEn}
                     value={termEn}
                     onChange={(e) => setTermEn(e.target.value)}
                     placeholder={t.requirements.termEn}
@@ -845,6 +1579,7 @@ export function RequirementsPage() {
                 </div>
                 <input
                   type="text"
+                  aria-label={t.requirements.definition}
                   value={termDef}
                   onChange={(e) => setTermDef(e.target.value)}
                   placeholder={t.requirements.definition}
@@ -852,20 +1587,22 @@ export function RequirementsPage() {
                 />
                 <button
                   type="submit"
-                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  disabled={addingTerm}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                 >
-                  {t.requirements.addTerm}
+                  {addingTerm ? t.common.saving : t.requirements.addTerm}
                 </button>
               </form>
 
-              <div className="space-y-2">
+              <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
                 {glossary.map((g) => (
-                  <div
-                    key={g.id}
-                    className="rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-xs"
-                  >
+                  <div key={g.id} className="p-3 text-xs">
                     <div className="font-semibold text-indigo-700">
-                      {g.termVi} <span className="text-slate-400">↔</span> {g.termEn}
+                      {g.termVi}{' '}
+                      <span className="text-slate-400" aria-hidden="true">
+                        ↔
+                      </span>{' '}
+                      {g.termEn}
                     </div>
                     {g.definition && <p className="mt-1 text-slate-600">{g.definition}</p>}
                   </div>
@@ -878,77 +1615,172 @@ export function RequirementsPage() {
 
       {/* Add Requirement Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-req-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving) setShowAddModal(false);
+          }}
+        >
+          <div
+            ref={addModalRef}
+            tabIndex={-1}
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4 focus:outline-none"
+          >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900">{t.requirements.addRequirement}</h2>
+              <h2 id="add-req-modal-title" className="text-base font-bold text-slate-900">
+                {t.requirements.addRequirement}
+              </h2>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-700"
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {addModalError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+              >
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div>
+                  <div className="font-semibold">{addModalError.title}</div>
+                  {addModalError.hint && (
+                    <div className="mt-0.5 text-rose-700">{addModalError.hint}</div>
+                  )}
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleCreateReq} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
-                <select
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value as RequirementRecord['type'])}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-800"
-                >
-                  <option value="functional">functional</option>
-                  <option value="non-functional">non-functional</option>
-                  <option value="constraint">constraint</option>
-                  <option value="interface">interface</option>
-                </select>
-                <select
-                  value={newEars}
-                  onChange={(e) => setNewEars(e.target.value as RequirementRecord['earsPattern'])}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-800"
-                >
-                  <option value="ubiquitous">ubiquitous</option>
-                  <option value="event-driven">event-driven</option>
-                  <option value="state-driven">state-driven</option>
-                  <option value="optional">optional</option>
-                  <option value="unwanted">unwanted</option>
-                </select>
+                <div>
+                  <label htmlFor="add-req-type" className="mb-1 block font-medium text-slate-700">
+                    {t.requirements.filterType}
+                  </label>
+                  <select
+                    id="add-req-type"
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value as RequirementRecord['type'])}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-800"
+                  >
+                    <option value="functional">{t.requirements.typeLabels.functional}</option>
+                    <option value="non-functional">
+                      {t.requirements.typeLabels['non-functional']}
+                    </option>
+                    <option value="constraint">{t.requirements.typeLabels.constraint}</option>
+                    <option value="interface">{t.requirements.typeLabels.interface}</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="add-req-ears" className="mb-1 block font-medium text-slate-700">
+                    {t.requirements.filterEars}
+                  </label>
+                  <select
+                    id="add-req-ears"
+                    value={newEars}
+                    onChange={(e) =>
+                      setNewEars(e.target.value as RequirementRecord['earsPattern'])
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-800"
+                  >
+                    <option value="ubiquitous">{t.requirements.earsLabels.ubiquitous}</option>
+                    <option value="event-driven">
+                      {t.requirements.earsLabels['event-driven']}
+                    </option>
+                    <option value="state-driven">
+                      {t.requirements.earsLabels['state-driven']}
+                    </option>
+                    <option value="optional">{t.requirements.earsLabels.optional}</option>
+                    <option value="unwanted">{t.requirements.earsLabels.unwanted}</option>
+                    <option value="complex">{t.requirements.earsLabels.complex}</option>
+                  </select>
+                </div>
               </div>
-              <textarea
-                rows={3}
-                required
-                value={newStatement}
-                onChange={(e) => setNewStatement(e.target.value)}
-                placeholder={t.requirements.normalizedStatement}
-                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900"
-              />
-              <textarea
-                rows={2}
-                value={newAcceptance}
-                onChange={(e) => setNewAcceptance(e.target.value)}
-                placeholder={t.requirements.acceptanceCriteria}
-                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs text-slate-900"
-              />
+              <div>
+                <label
+                  htmlFor="add-req-statement"
+                  className="mb-1 block font-medium text-slate-700"
+                >
+                  {t.requirements.normalizedStatement}
+                </label>
+                <textarea
+                  id="add-req-statement"
+                  rows={3}
+                  required
+                  value={newStatement}
+                  onChange={(e) => setNewStatement(e.target.value)}
+                  placeholder={t.requirements.normalizedStatement}
+                  className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label htmlFor="add-req-ac" className="mb-1 block font-medium text-slate-700">
+                  {t.requirements.acceptanceCriteria}
+                </label>
+                <textarea
+                  id="add-req-ac"
+                  rows={2}
+                  value={newAcceptance}
+                  onChange={(e) => setNewAcceptance(e.target.value)}
+                  placeholder={t.requirements.acceptanceCriteria}
+                  className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs text-slate-900"
+                />
+              </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                  className="rounded-lg bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                 >
-                  {t.common.create}
+                  {saving ? t.common.saving : t.common.create}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Bulk Reject Confirmation */}
+      <ConfirmDialog
+        open={showBulkRejectConfirm}
+        title={t.requirements.confirmBulkRejectTitle}
+        message={`${t.requirements.confirmBulkRejectMsg} (${selectedIds.size} ${t.requirements.bulkSelectedCount})`}
+        confirmLabel={t.requirements.bulkReject}
+        tone="danger"
+        busy={bulkBusy}
+        onConfirm={executeBulkReject}
+        onCancel={() => setShowBulkRejectConfirm(false)}
+      />
+
+      {/* Unsaved edits guard */}
+      <ConfirmDialog
+        open={pendingSwitchId !== null}
+        title={t.common.confirmUnsavedTitle}
+        message={t.common.confirmUnsavedMsg}
+        confirmLabel={t.common.discardChanges}
+        cancelLabel={t.common.stayHere}
+        tone="warning"
+        onConfirm={() => {
+          const next = pendingSwitchId;
+          setPendingSwitchId(null);
+          if (next) void selectRequirementById(next);
+        }}
+        onCancel={() => setPendingSwitchId(null)}
+      />
     </AppShell>
   );
 }
