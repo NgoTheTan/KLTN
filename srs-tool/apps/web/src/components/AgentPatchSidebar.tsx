@@ -1,5 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Check, Layers, Send, Sparkles, User, X } from 'lucide-react';
+import {
+  Bot,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Loader2,
+  Maximize2,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  User,
+  X,
+} from 'lucide-react';
 import {
   api,
   formatApiError,
@@ -7,6 +20,7 @@ import {
   type AgentSessionDetail,
   type DiagramViewType,
 } from '../api/client';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { useI18n } from '../i18n/I18nProvider';
 
 interface AgentPatchSidebarProps {
@@ -31,23 +45,36 @@ export function AgentPatchSidebar({
   onSwitchView,
 }: AgentPatchSidebarProps) {
   const { locale, t } = useI18n();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const [session, setSession] = useState<AgentSessionDetail | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    {
+      id: 'welcome',
+      role: 'assistant',
+      text: t.workflow.chatbotWelcome,
+    },
+  ]);
   const [input, setInput] = useState('');
-  const [autoApply, setAutoApply] = useState(true);
+  const [autoApply, setAutoApply] = useState(false);
+  const [showChips, setShowChips] = useState(false);
   const [sending, setSending] = useState(false);
   const [decidingId, setDecidingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title: string; hint?: string } | null>(null);
+  const [expandedSvg, setExpandedSvg] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const expandedDialogRef = useDialogFocusTrap(Boolean(expandedSvg));
 
+  // Update welcome copy in-place on locale switch without wiping active chat thread
   useEffect(() => {
-    setMessages([
-      {
-        id: 'welcome',
-        role: 'assistant',
-        text: t.workflow.chatbotWelcome,
-      },
-    ]);
+    setMessages((prev) => {
+      if (prev.length === 0) {
+        return [{ id: 'welcome', role: 'assistant', text: t.workflow.chatbotWelcome }];
+      }
+      return prev.map((m) =>
+        m.id === 'welcome' ? { ...m, text: t.workflow.chatbotWelcome } : m,
+      );
+    });
   }, [t.workflow.chatbotWelcome]);
 
   useEffect(() => {
@@ -57,7 +84,9 @@ export function AgentPatchSidebar({
       .then((s) => {
         if (active) setSession(s);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) setError(formatApiError(err, localeRef.current));
+      });
     return () => {
       active = false;
     };
@@ -65,15 +94,25 @@ export function AgentPatchSidebar({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, sending]);
+
+  useEffect(() => {
+    if (!expandedSvg) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpandedSvg(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [expandedSvg]);
 
   const sendPrompt = async (promptText: string) => {
     if (!promptText.trim() || sending) return;
     setSending(true);
     setError(null);
+    setShowChips(false);
 
     const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
+      id: `u-${crypto.randomUUID()}`,
       role: 'user',
       text: promptText.trim(),
     };
@@ -110,7 +149,7 @@ export function AgentPatchSidebar({
       };
       setMessages((prev) => [...prev, botMsg]);
     } catch (err) {
-      setError(formatApiError(err, locale).title);
+      setError(formatApiError(err, locale));
     } finally {
       setSending(false);
     }
@@ -138,198 +177,331 @@ export function AgentPatchSidebar({
         );
       }
     } catch (err) {
-      setError(formatApiError(err, locale).title);
+      setError(formatApiError(err, locale));
     } finally {
       setDecidingId(null);
     }
   };
 
-  const quickChips = [
+  const diagramChips = [
     t.workflow.chips.seq,
     t.workflow.chips.er,
     t.workflow.chips.deploy,
+  ];
+  const architectureChips = [
     t.workflow.chips.cache,
     t.workflow.chips.queue,
     t.workflow.chips.goBackend,
     t.workflow.chips.mongoDb,
   ];
 
+  const activeViewLabel = activeView ? t.workflow.diagramTypes[activeView] : null;
+
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-      {/* Header */}
-      <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white">
-              <Bot className="h-4 w-4" />
+    <>
+      <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        {/* Header */}
+        <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+                <Bot className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-slate-900 truncate">
+                  {t.workflow.chatbotTitle}
+                </h3>
+                {activeViewLabel && (
+                  <p className="text-xs text-slate-600 truncate font-medium">
+                    {activeViewLabel}
+                  </p>
+                )}
+              </div>
             </div>
-            <div>
-              <h3 className="text-xs font-bold text-slate-900">{t.workflow.chatbotTitle}</h3>
-              {activeView && (
-                <p className="text-[10px] text-slate-500">
-                  View: <span className="font-mono uppercase text-indigo-600">{activeView}</span>
-                </p>
+
+            <button
+              type="button"
+              aria-expanded={showChips}
+              onClick={() => setShowChips((s) => !s)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <span>{t.workflow.quickPromptsToggle}</span>
+              {showChips ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
               )}
-            </div>
+            </button>
           </div>
 
-          <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={autoApply}
-              onChange={(e) => setAutoApply(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-            />
-            <span>{t.workflow.autoApplyToggle}</span>
-          </label>
-        </div>
-
-        {/* Quick Prompt Chips */}
-        <div className="flex flex-wrap gap-1.5">
-          {quickChips.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              disabled={sending}
-              onClick={() => sendPrompt(chip)}
-              className="rounded-full border border-indigo-200 bg-indigo-50/70 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-50"
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Chat Thread */}
-      <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/40 p-4">
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={`flex gap-2.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-          >
-            {m.role === 'assistant' && (
-              <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
-                <Sparkles className="h-3.5 w-3.5" />
-              </div>
-            )}
-
-            <div
-              className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs space-y-2 ${
-                m.role === 'user'
-                  ? 'bg-indigo-600 text-white'
-                  : 'border border-slate-200 bg-white text-slate-800'
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoApply}
+                onChange={(e) => setAutoApply(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>{t.workflow.autoApplyToggle}</span>
+            </label>
+            <span
+              className={`text-xs ${
+                autoApply ? 'text-amber-700 font-medium' : 'text-slate-600'
               }`}
             >
-              <p className="whitespace-pre-wrap">{m.text}</p>
+              {autoApply ? t.workflow.directApplyWarning : t.workflow.previewFirstHint}
+            </span>
+          </div>
 
-              {m.proposal && (
-                <div className="space-y-2 border-t border-slate-100 pt-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-                    <span className="font-mono">
-                      Ops: {m.proposal.operations_count} · {m.proposal.token_cost} tokens
-                    </span>
-                    {m.proposal.suggested_diagram_type && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 font-mono uppercase text-sky-700 border border-sky-200">
-                        <Layers className="h-2.5 w-2.5" />
-                        {m.proposal.suggested_diagram_type}
+          {/* Collapsible Grouped Quick Prompt Chips */}
+          {showChips && (
+            <div className="space-y-2 pt-1.5 border-t border-slate-200/80">
+              <div className="space-y-1">
+                <div className="text-xs font-semibold text-slate-600">
+                  {t.workflow.chipGroupDiagrams}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {diagramChips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => sendPrompt(chip)}
+                      className="rounded-full border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors disabled:opacity-50"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="text-xs font-semibold text-slate-600">
+                  {t.workflow.chipGroupArchitecture}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {architectureChips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => sendPrompt(chip)}
+                      className="rounded-full border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors disabled:opacity-50"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Chat Thread */}
+        <div
+          className="flex-1 space-y-3 overflow-y-auto bg-slate-50/40 p-4"
+          aria-live="polite"
+        >
+          {messages.map((m) => (
+            <div
+              key={m.id}
+              className={`flex gap-2.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            >
+              {m.role === 'assistant' && (
+                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
+                  <Sparkles className="h-3.5 w-3.5" />
+                </div>
+              )}
+
+              <div
+                className={`min-w-0 max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs space-y-2 ${
+                  m.role === 'user'
+                    ? 'bg-indigo-600 text-white'
+                    : 'border border-slate-200 bg-white text-slate-800'
+                }`}
+              >
+                <p className="whitespace-pre-wrap break-words">{m.text}</p>
+
+                {m.proposal && (
+                  <div className="space-y-2 border-t border-slate-100 pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                      <span className="font-mono tabular-nums">
+                        {m.proposal.operations_count} {t.diagramEditor.opsUnit} ·{' '}
+                        {m.proposal.token_cost} {t.diagramEditor.tokensUnit}
                       </span>
+                      {m.proposal.suggested_diagram_type && (
+                        <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 font-mono text-xs text-sky-700 border border-sky-200">
+                          <Layers className="h-3 w-3" />
+                          {t.workflow.diagramTypes[m.proposal.suggested_diagram_type]}
+                        </span>
+                      )}
+                    </div>
+
+                    {m.proposal.preview_svg && !m.decision && (
+                      <div className="space-y-1.5">
+                        <div className="max-h-52 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-1.5">
+                          <div
+                            className="[&_svg]:h-auto [&_svg]:w-full"
+                            role="img"
+                            aria-label={t.diagramEditor.draftPreview}
+                            dangerouslySetInnerHTML={{ __html: m.proposal.preview_svg }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedSvg(m.proposal!.preview_svg!)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                        >
+                          <Maximize2 className="h-3 w-3" />
+                          {t.workflow.expandPreview}
+                        </button>
+                      </div>
+                    )}
+
+                    {m.decision === 'auto_applied' && (
+                      <div className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 border border-emerald-200">
+                        <Check className="h-3 w-3" />
+                        {t.diagramEditor.patchAccepted}
+                        {m.proposal.new_version ? ` (v${m.proposal.new_version})` : ''}
+                      </div>
+                    )}
+
+                    {m.decision === 'accepted' && (
+                      <div className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 border border-emerald-200">
+                        <Check className="h-3 w-3" />
+                        {t.diagramEditor.patchAccepted}
+                      </div>
+                    )}
+
+                    {m.decision === 'rejected' && (
+                      <div className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                        <X className="h-3 w-3" />
+                        {t.diagramEditor.patchRejected}
+                      </div>
+                    )}
+
+                    {!m.decision && m.proposal.operations_count > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={decidingId === m.proposal.patch_id}
+                          onClick={() => handleDecision(m.id, m.proposal!.patch_id, true)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {t.diagramEditor.acceptPatch}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={decidingId === m.proposal.patch_id}
+                          onClick={() => handleDecision(m.id, m.proposal!.patch_id, false)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          {t.diagramEditor.rejectPatch}
+                        </button>
+                      </div>
                     )}
                   </div>
+                )}
+              </div>
 
-                  {m.proposal.preview_svg && !m.decision && (
-                    <div className="max-h-40 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-1.5">
-                      <div
-                        className="[&_svg]:h-auto [&_svg]:max-h-36 [&_svg]:w-full"
-                        dangerouslySetInnerHTML={{ __html: m.proposal.preview_svg }}
-                      />
-                    </div>
-                  )}
-
-                  {m.decision === 'auto_applied' && (
-                    <div className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200">
-                      <Check className="h-3 w-3" />
-                      {t.diagramEditor.patchAccepted}
-                      {m.proposal.new_version ? ` (v${m.proposal.new_version})` : ''}
-                    </div>
-                  )}
-
-                  {m.decision === 'accepted' && (
-                    <div className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200">
-                      <Check className="h-3 w-3" />
-                      {t.diagramEditor.patchAccepted}
-                    </div>
-                  )}
-
-                  {m.decision === 'rejected' && (
-                    <div className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-                      <X className="h-3 w-3" />
-                      {t.diagramEditor.patchRejected}
-                    </div>
-                  )}
-
-                  {!m.decision && m.proposal.operations_count > 0 && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={decidingId === m.proposal.patch_id}
-                        onClick={() => handleDecision(m.id, m.proposal!.patch_id, true)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        <Check className="h-3 w-3" />
-                        {t.diagramEditor.acceptPatch}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={decidingId === m.proposal.patch_id}
-                        onClick={() => handleDecision(m.id, m.proposal!.patch_id, false)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                      >
-                        <X className="h-3 w-3" />
-                        {t.diagramEditor.rejectPatch}
-                      </button>
-                    </div>
-                  )}
+              {m.role === 'user' && (
+                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-700">
+                  <User className="h-3.5 w-3.5" />
                 </div>
               )}
             </div>
+          ))}
 
-            {m.role === 'user' && (
-              <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-700">
-                <User className="h-3.5 w-3.5" />
+          {sending && (
+            <div className="flex gap-2.5 justify-start">
+              <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               </div>
-            )}
+              <div className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-600 shadow-xs">
+                {t.workflow.chatbotThinking}
+              </div>
+            </div>
+          )}
+
+          <div ref={endRef} />
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 border-t border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+          >
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
+            <div className="min-w-0">
+              <div className="font-semibold">{error.title}</div>
+              {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+            </div>
           </div>
-        ))}
-        <div ref={endRef} />
+        )}
+
+        {/* Input Composer */}
+        <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white p-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <input
+              type="text"
+              aria-label={t.workflow.chatbotTitle}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={t.workflow.chatbotPlaceholder}
+              disabled={sending}
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>{t.workflow.chatbotSend}</span>
+            </button>
+          </div>
+        </form>
       </div>
 
-      {error && (
-        <div className="border-t border-rose-200 bg-rose-50 px-3.5 py-2 text-[11px] text-rose-700">
-          {error}
+      {/* Full-size SVG Preview Modal */}
+      {expandedSvg && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.diagramEditor.draftPreview}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setExpandedSvg(null);
+          }}
+        >
+          <div
+            ref={expandedDialogRef}
+            tabIndex={-1}
+            className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden focus:outline-none"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+              <h2 className="text-sm font-bold text-slate-900">{t.diagramEditor.draftPreview}</h2>
+              <button
+                type="button"
+                aria-label={t.common.close}
+                onClick={() => setExpandedSvg(null)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="blueprint-grid flex-1 overflow-auto p-6">
+              <div
+                className="mx-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xs [&_svg]:h-auto [&_svg]:w-full"
+                role="img"
+                aria-label={t.diagramEditor.draftPreview}
+                dangerouslySetInnerHTML={{ __html: expandedSvg }}
+              />
+            </div>
+          </div>
         </div>
       )}
-
-      {/* Input Composer */}
-      <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white p-3">
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={t.workflow.chatbotPlaceholder}
-            disabled={sending}
-            className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-          >
-            <Send className="h-3.5 w-3.5" />
-            <span>{t.workflow.chatbotSend}</span>
-          </button>
-        </div>
-      </form>
-    </div>
+    </>
   );
 }
