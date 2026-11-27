@@ -1,13 +1,21 @@
 import { useEffect, useRef } from 'react';
 import { EditorState, Compartment } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from '@codemirror/view';
+import {
+  EditorView,
+  keymap,
+  lineNumbers,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+} from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { useI18n } from '../i18n/I18nProvider';
 
 interface CodeMirrorPumlProps {
   value: string;
   onChange: (val: string) => void;
   errorLine?: number | null;
   readOnly?: boolean;
+  onSaveShortcut?: () => void;
 }
 
 const lightEditorTheme = EditorView.theme({
@@ -27,7 +35,7 @@ const lightEditorTheme = EditorView.theme({
   },
   '.cm-gutters': {
     backgroundColor: '#f8fafc',
-    color: '#64748b',
+    color: '#475569',
     borderRight: '1px solid #e2e8f0',
   },
   '.cm-activeLine': {
@@ -44,12 +52,17 @@ export function CodeMirrorPuml({
   onChange,
   errorLine,
   readOnly = false,
+  onSaveShortcut,
 }: CodeMirrorPumlProps) {
+  const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const readOnlyComp = useRef(new Compartment());
+  const ariaLabelComp = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
+  const onSaveRef = useRef(onSaveShortcut);
   onChangeRef.current = onChange;
+  onSaveRef.current = onSaveShortcut;
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -61,9 +74,22 @@ export function CodeMirrorPuml({
         highlightActiveLine(),
         highlightActiveLineGutter(),
         history(),
-        keymap.of([...defaultKeymap, ...historyKeymap]),
+        keymap.of([
+          {
+            key: 'Mod-s',
+            run: () => {
+              onSaveRef.current?.();
+              return true;
+            },
+          },
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
         lightEditorTheme,
         readOnlyComp.current.of(EditorState.readOnly.of(readOnly)),
+        ariaLabelComp.current.of(
+          EditorView.contentAttributes.of({ 'aria-label': t.diagramEditor.title }),
+        ),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
@@ -105,6 +131,16 @@ export function CodeMirrorPuml({
 
   useEffect(() => {
     const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: ariaLabelComp.current.reconfigure(
+        EditorView.contentAttributes.of({ 'aria-label': t.diagramEditor.title }),
+      ),
+    });
+  }, [t.diagramEditor.title]);
+
+  useEffect(() => {
+    const view = viewRef.current;
     if (!view || !errorLine || errorLine < 1) return;
     const lineCount = view.state.doc.lines;
     if (errorLine <= lineCount) {
@@ -117,15 +153,15 @@ export function CodeMirrorPuml({
   }, [errorLine]);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-mono text-slate-600">
-        <span>PlantUML · CodeMirror 6</span>
+    <div className="cm-wrapper flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition-shadow">
+      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-mono text-slate-600">
+        <span>PlantUML</span>
         {errorLine ? (
-          <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200">
-            Error Line {errorLine}
+          <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200 tabular-nums">
+            {t.diagramEditor.errorLineLabel} {errorLine}
           </span>
         ) : (
-          <span className="text-emerald-700 font-medium">Air-Gapped C4</span>
+          <span className="text-emerald-700 font-medium">{t.diagramEditor.sandboxBadge}</span>
         )}
       </div>
       <div ref={hostRef} className="flex-1 overflow-auto text-left" />
