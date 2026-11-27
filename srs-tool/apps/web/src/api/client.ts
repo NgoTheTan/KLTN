@@ -97,8 +97,8 @@ export function formatApiError(err: unknown, locale: Language): { title: string;
         title: msg,
         hint:
           locale === 'vi'
-            ? 'Gợi ý: Đã hết hạn mức token hôm nay. Hãy chuyển sang chế độ "Tiết kiệm (Eco - 0 LLM)" để chạy miễn phí không tốn token.'
-            : 'Hint: Daily token quota reached. Switch to "Eco (0 LLM)" mode to run the pipeline completely offline at 0 token cost.',
+            ? 'Gợi ý: Đã hết hạn mức token LLM hôm nay. Worker nền sẽ tự động lùi về chế độ Eco (0 LLM) ở lần chạy lại, hoặc bạn có thể đợi đặt lại hạn mức lúc 00:00 UTC.'
+            : 'Hint: Daily LLM token quota reached. The background worker automatically falls back to Eco (0 LLM) mode on retry, or wait for the 00:00 UTC quota reset.',
       };
     }
     if (err.status === 409) {
