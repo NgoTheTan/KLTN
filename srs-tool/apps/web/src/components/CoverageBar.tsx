@@ -45,11 +45,11 @@ export function CoverageBar({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex items-center justify-between text-[13px]">
         <span className="font-semibold text-slate-800">{t.projectDetail.coverageTitle}</span>
         <span
           className={`font-mono text-sm font-bold tabular-nums ${
-            pct === 100 ? 'text-emerald-700' : 'text-indigo-600'
+            pct === 100 ? 'text-emerald-700' : 'text-indigo-700'
           }`}
         >
           {pct}%

@@ -43,6 +43,7 @@ type UploadedDocResponse = DocumentRecord & {
 };
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_PROJECT_FILES = 10;
 const ALLOWED_EXT_RE = /\.(pdf|docx|md|txt|eml|markdown)$/i;
 
 export function ProjectDetailPage() {
@@ -126,6 +127,11 @@ export function ProjectDetailPage() {
     const list = Array.from(incoming);
     if (list.length === 0) return;
 
+    const existingKeys = new Set(
+      selectedFiles.map((f) => `${f.name}:${f.size}:${f.lastModified}`),
+    );
+    const remainingSlots = Math.max(0, MAX_PROJECT_FILES - docs.length - selectedFiles.length);
+
     const valid: File[] = [];
     const rejected: string[] = [];
     for (const file of list) {
@@ -137,10 +143,19 @@ export function ProjectDetailPage() {
         rejected.push(`${file.name}: ${t.projectDetail.fileTooLargeError}`);
         continue;
       }
+      const key = `${file.name}:${file.size}:${file.lastModified}`;
+      if (existingKeys.has(key)) {
+        continue;
+      }
+      if (valid.length >= remainingSlots) {
+        rejected.push(`${file.name}: ${t.projectDetail.maxFilesError}`);
+        continue;
+      }
+      existingKeys.add(key);
       valid.push(file);
     }
     if (valid.length > 0) {
-      setSelectedFiles(valid);
+      setSelectedFiles((prev) => [...prev, ...valid]);
     }
     if (rejected.length > 0) {
       setError({
@@ -180,7 +195,7 @@ export function ProjectDetailPage() {
         const uploaded = (await api.projects.uploadDocument(id, {
           text: pasteText,
           filename: pasteFilename.trim() || undefined,
-          kind: resolvedKind ?? 'text',
+          kind: resolvedKind,
         })) as UploadedDocResponse;
         latestRunId = uploaded.auto_run?.run_id;
         setPasteText('');
@@ -328,23 +343,41 @@ export function ProjectDetailPage() {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] font-medium text-emerald-900"
             >
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span>{t.workflow.workerReadyBanner}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>{t.workflow.workerReadyBanner}</span>
+              </div>
+              <Link
+                to={`/projects/${id}/requirements`}
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              >
+                <span>{t.workflow.goToStep2}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           )}
 
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
             >
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-              <div>
-                <div className="font-semibold">{error.title}</div>
-                {error.hint && <div className="mt-1 text-xs text-rose-700">{error.hint}</div>}
+              <div className="flex items-start gap-2.5 min-w-0">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div>
+                  <div className="font-semibold">{error.title}</div>
+                  {error.hint && <div className="mt-1 text-[13px] text-rose-700">{error.hint}</div>}
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => void loadAll()}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              >
+                {t.common.retry}
+              </button>
             </div>
           )}
 
@@ -488,6 +521,7 @@ export function ProjectDetailPage() {
                             accept=".pdf,.docx,.md,.txt,.eml,.markdown"
                             onChange={(e) => {
                               if (e.target.files) validateAndQueueFiles(e.target.files);
+                              e.target.value = '';
                             }}
                             className="sr-only"
                           />
@@ -498,14 +532,14 @@ export function ProjectDetailPage() {
                             {selectedFiles.map((file, idx) => (
                               <li
                                 key={`${file.name}-${file.size}-${idx}`}
-                                className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                                className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]"
                               >
                                 <div className="flex min-w-0 items-center gap-2">
                                   <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
                                   <span className="truncate font-medium text-slate-800">
                                     {file.name}
                                   </span>
-                                  <span className="shrink-0 font-mono text-slate-500 tabular-nums">
+                                  <span className="shrink-0 font-mono text-xs text-slate-600 tabular-nums">
                                     {file.size >= 1024 * 1024
                                       ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
                                       : `${Math.max(1, Math.round(file.size / 1024))} KB`}
@@ -517,9 +551,9 @@ export function ProjectDetailPage() {
                                   onClick={() =>
                                     setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))
                                   }
-                                  className="rounded-md p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-slate-600 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                 >
-                                  <X className="h-3.5 w-3.5" />
+                                  <X className="h-4 w-4" />
                                 </button>
                               </li>
                             ))}
@@ -534,7 +568,7 @@ export function ProjectDetailPage() {
                         value={pasteFilename}
                         onChange={(e) => setPasteFilename(e.target.value)}
                         placeholder={t.projectDetail.pasteFilename}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
                       <textarea
                         rows={6}
@@ -548,9 +582,9 @@ export function ProjectDetailPage() {
                           }
                         }}
                         placeholder={t.projectDetail.pastePlaceholder}
-                        className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-slate-300 bg-white p-3 text-[13px] text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
-                      <p className="text-xs text-slate-500">{t.projectDetail.pasteShortcutHint}</p>
+                      <p className="text-xs text-slate-600">{t.projectDetail.pasteShortcutHint}</p>
                     </div>
                   )}
                 </div>
@@ -582,13 +616,13 @@ export function ProjectDetailPage() {
                   {t.projectDetail.uploadedDocs} ({docs.length})
                 </div>
                 {docs.length === 0 ? (
-                  <p className="text-xs text-slate-500">{t.projectDetail.noDocs}</p>
+                  <p className="text-[13px] text-slate-600">{t.projectDetail.noDocs}</p>
                 ) : (
                   <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
                     {docs.map((d) => (
                       <div
                         key={d.id}
-                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13px]"
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <FileText className="h-4 w-4 shrink-0 text-indigo-600" />
@@ -605,9 +639,9 @@ export function ProjectDetailPage() {
                           }}
                           aria-label={`${t.common.delete}: ${d.filename}`}
                           title={t.common.delete}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     ))}
@@ -651,6 +685,7 @@ export function ProjectDetailPage() {
                   />
                 </div>
                 <RunProgressDrawer
+                  projectId={id}
                   run={activeRun}
                   onRunFinished={() => {
                     void loadAll();

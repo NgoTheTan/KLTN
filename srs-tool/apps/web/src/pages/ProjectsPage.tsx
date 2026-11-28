@@ -23,19 +23,12 @@ import { useI18n } from '../i18n/I18nProvider';
 
 const PLATFORMS: Platform[] = ['web', 'mobile', 'iot'];
 
-const SAMPLE_SRS_VI = `# Đặc tả Hệ thống Giám sát Nhà thông minh IoT (Mẫu Song ngữ)
+const SAMPLE_SRS_BILINGUAL = `# Smart Building IoT Monitoring Platform (Đặc tả Song ngữ VI/EN)
 1. Hệ thống phải cho phép người dùng đăng nhập bằng tài khoản OAuth 2.0 và JWT trên giao diện Web và Mobile App.
-2. Cảm biến IoT phải gửi dữ liệu nhiệt độ và độ ẩm qua giao thức MQTT về hệ thống mỗi 10 giây.
+2. IoT sensors shall publish temperature and humidity telemetry over MQTT every 10 seconds to the ingestion broker.
 3. Khi nhiệt độ vượt quá 45°C, hệ thống phải gửi cảnh báo đẩy (Push Notification) tới ứng dụng di động trong vòng 2 giây.
-4. Hệ thống phải lưu trữ lịch sử dữ liệu cảm biến tối thiểu 12 tháng và hỗ trợ xuất báo cáo CSV/Markdown.
-5. Thời gian phản hồi API đọc dữ liệu cảm biến phải nhỏ hơn 300ms ở p95 với 500 kết nối đồng thời.`;
-
-const SAMPLE_SRS_EN = `# Smart Building IoT Monitoring Platform (Sample SRS)
-1. The system shall authenticate users via OAuth 2.0 and JWT across both Web Dashboard and Mobile App.
-2. IoT sensors shall publish telemetry readings over MQTT every 10 seconds to the ingestion broker.
-3. When sensor temperature exceeds 45°C, the system shall dispatch push alerts to mobile users within 2 seconds.
 4. The system shall retain sensor telemetry logs for at least 12 months and support CSV/Markdown report exports.
-5. API read latency for telemetry queries shall remain under 300ms at p95 under 500 concurrent connections.`;
+5. Thời gian phản hồi API đọc dữ liệu cảm biến phải nhỏ hơn 300ms ở p95 với 500 kết nối đồng thời.`;
 
 export function ProjectsPage() {
   const { locale, t } = useI18n();
@@ -150,8 +143,8 @@ export function ProjectsPage() {
         },
       });
       await api.projects.uploadDocument(created.id, {
-        text: locale === 'vi' ? SAMPLE_SRS_VI : SAMPLE_SRS_EN,
-        filename: 'smart-building-sample.md',
+        text: SAMPLE_SRS_BILINGUAL,
+        filename: 'smart-building-bilingual-sample.md',
         kind: 'srs',
       });
       await refreshUsage();
@@ -222,13 +215,22 @@ export function ProjectsPage() {
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
           >
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-            <div>
-              <div className="font-semibold">{error.title}</div>
-              {error.hint && <div className="mt-1 text-xs text-rose-700">{error.hint}</div>}
+            <div className="flex items-start gap-2.5 min-w-0">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <div>
+                <div className="font-semibold">{error.title}</div>
+                {error.hint && <div className="mt-1 text-[13px] text-rose-700">{error.hint}</div>}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => void loadProjects()}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            >
+              {t.common.retry}
+            </button>
           </div>
         )}
 
@@ -289,7 +291,7 @@ export function ProjectsPage() {
                         }}
                         aria-label={`${t.common.delete}: ${p.name}`}
                         title={t.common.delete}
-                        className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                        className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -385,7 +387,7 @@ export function ProjectsPage() {
                 type="button"
                 aria-label={t.common.close}
                 onClick={() => setShowCreateModal(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
