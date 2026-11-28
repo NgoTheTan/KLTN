@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   ArrowRight,
+  Bot,
   Boxes,
   CheckCircle2,
   Code2,
@@ -9,13 +11,13 @@ import {
   Database,
   Download,
   Layers,
+  Lock,
   LockOpen,
-  Maximize2,
-  Minimize2,
   PackageCheck,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
+  Sparkles,
   User,
 } from 'lucide-react';
 import type { ArchitectureModel } from '@srs-tool/schemas';
@@ -27,6 +29,7 @@ import {
   type DiagramViewType,
   type ExportRecord,
   type ProjectRecord,
+  type RequirementRecord,
   type TechRecommendationRecord,
 } from '../api/client';
 import { AgentPatchSidebar } from '../components/AgentPatchSidebar';
@@ -43,6 +46,15 @@ const C4_VIEWS: DiagramViewType[] = ['context', 'container', 'component', 'deplo
 const BEHAVIOR_VIEWS: DiagramViewType[] = ['sequence', 'dataflow', 'er'];
 const ALL_VIEWS_ORDER: DiagramViewType[] = [...C4_VIEWS, ...BEHAVIOR_VIEWS];
 const ALL_DIAGRAM_VIEWS = new Set<DiagramViewType>(ALL_VIEWS_ORDER);
+
+interface GateSummary {
+  baselineLocked: boolean;
+  coveragePct: number;
+  coverageGaps: number;
+  pendingQuestions: number;
+  unconfirmedInferred: number;
+  reqCount: number;
+}
 
 function extractErrorLine(errMsg?: string): number | null {
   if (!errMsg) return null;
@@ -63,6 +75,9 @@ export function ArchitecturePage() {
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [model, setModel] = useState<ArchitectureModel | null>(null);
   const [stack, setStack] = useState<TechRecommendationRecord[]>([]);
+  const [reqLookup, setReqLookup] = useState<Map<string, RequirementRecord>>(new Map());
+  const [gateSummary, setGateSummary] = useState<GateSummary | null>(null);
+
   const [workspaceTab, setWorkspaceTab] = useState<'diagrams' | 'stack'>('diagrams');
   const [activeView, setActiveView] = useState<DiagramViewType>('container');
   const [diagram, setDiagram] = useState<DiagramDetail | null>(null);
@@ -71,7 +86,7 @@ export function ArchitecturePage() {
   const [lastValidSvg, setLastValidSvg] = useState('');
   const [syntaxError, setSyntaxError] = useState<string | null>(null);
   const [showCodeEditor, setShowCodeEditor] = useState(() => Boolean(diagramId));
-  const [focusMode, setFocusMode] = useState(() => Boolean(diagramId));
+  const [showAiSidebar, setShowAiSidebar] = useState(() => !diagramId);
   const [zoom, setZoom] = useState(1);
 
   const [latestExport, setLatestExport] = useState<ExportRecord | null>(null);
@@ -131,7 +146,7 @@ export function ArchitecturePage() {
   useEffect(() => {
     if (diagramId) {
       setShowCodeEditor(true);
-      setFocusMode(true);
+      setShowAiSidebar(false);
       setWorkspaceTab('diagrams');
     }
   }, [diagramId]);
@@ -146,7 +161,7 @@ export function ArchitecturePage() {
           ? api.diagrams.get(diagramId, 'json').catch(() => null)
           : Promise.resolve<DiagramDetail | null>(null);
 
-      const [proj, arch, recs, exps, targetDiag] = await Promise.all([
+      const [proj, arch, recs, exps, targetDiag, cov, reqRows, questionRows] = await Promise.all([
         api.projects.get(projectId),
         fetchArchitectureOrNull(projectId),
         api.projects.getStack(projectId).catch(() => {
@@ -158,8 +173,35 @@ export function ArchitecturePage() {
           return null;
         }),
         targetDiagPromise,
+        api.projects.getCoverage(projectId).catch(() => null),
+        api.requirements.list(projectId, {}).catch(() => [] as RequirementRecord[]),
+        api.requirements.listQuestions(projectId).catch(() => []),
       ]);
       setProject(proj);
+
+      const lookup = new Map<string, RequirementRecord>();
+      for (const r of reqRows) {
+        lookup.set(r.id, r);
+        lookup.set(r.code, r);
+      }
+      setReqLookup(lookup);
+
+      const baselineLocked = Boolean(
+        (proj.constraints as Record<string, unknown> | undefined)?.baseline_locked,
+      );
+      const coverageGaps = (cov?.unmapped ?? 0) + (cov?.unresolved ?? 0);
+      const pendingQuestions = questionRows.filter((q) => q.status === 'pending').length;
+      const unconfirmedInferred = reqRows.filter(
+        (r) => r.origin === 'inferred' && r.status !== 'approved' && r.status !== 'baseline',
+      ).length;
+      setGateSummary({
+        baselineLocked,
+        coveragePct: Math.round(cov?.coverage_pct ?? 100),
+        coverageGaps,
+        pendingQuestions,
+        unconfirmedInferred,
+        reqCount: reqRows.length,
+      });
 
       if (targetDiag && ALL_DIAGRAM_VIEWS.has(targetDiag.type as DiagramViewType)) {
         setActiveView(targetDiag.type as DiagramViewType);
@@ -173,7 +215,7 @@ export function ArchitecturePage() {
       if (arch) {
         setModel(arch);
         if (recs) setStack(recs);
-      } else {
+      } else if (baselineLocked) {
         const synthesized = await api.projects.synthesizeArchitecture(projectId);
         setModel(synthesized);
         const freshStack = await api.projects.getStack(projectId).catch(() => {
@@ -181,7 +223,13 @@ export function ArchitecturePage() {
           return null;
         });
         if (freshStack) setStack(freshStack);
+      } else {
+        // Respect Step 2 Baseline Gate: do not auto-synthesize when baseline is unlocked
+        setModel(null);
+        setStack([]);
+        partialFailed = false;
       }
+
       setPartialWarning(partialFailed ? t.architecture.partialLoadWarning : null);
       setError(null);
     } catch (err) {
@@ -192,7 +240,7 @@ export function ArchitecturePage() {
   }, [projectId, diagramId, fetchArchitectureOrNull, t.architecture.partialLoadWarning]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   useEffect(() => {
@@ -214,16 +262,28 @@ export function ArchitecturePage() {
       ]);
       setModel(arch);
       if (recs) setStack(recs);
-      if (stackFailed) {
-        setPartialWarning(t.architecture.partialLoadWarning);
-      } else {
-        setPartialWarning(null);
-      }
+      setPartialWarning(stackFailed ? t.architecture.partialLoadWarning : null);
       await loadViewDiagram(arch.id, activeView);
     } catch (err) {
       setError(formatApiError(err, localeRef.current));
     }
   }, [projectId, activeView, loadViewDiagram, t.architecture.partialLoadWarning]);
+
+  const handleConfirmAndSynthesizeFromGate = async () => {
+    if (!projectId || busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.projects.confirmRequirements(projectId);
+      await loadData();
+      setNotice(t.workflow.confirmSuccess);
+    } catch (err) {
+      setError(formatApiError(err, localeRef.current));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSynthesize = async () => {
     if (!projectId) return;
@@ -392,6 +452,13 @@ export function ArchitecturePage() {
 
   const errorLine = extractErrorLine(syntaxError ?? undefined);
   const isDetached = diagram?.mode === 'detached';
+  const gateAllClear = Boolean(
+    gateSummary &&
+      gateSummary.reqCount > 0 &&
+      gateSummary.coverageGaps === 0 &&
+      gateSummary.pendingQuestions === 0 &&
+      gateSummary.unconfirmedInferred === 0,
+  );
 
   const handleViewTabKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>,
@@ -428,7 +495,7 @@ export function ArchitecturePage() {
       aria-controls="diagram-view-panel"
       onClick={() => requestViewChange(view)}
       onKeyDown={(e) => handleViewTabKeyDown(e, view)}
-      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+      className={`min-h-8 rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
         activeView === view
           ? 'bg-indigo-600 text-white shadow-xs'
           : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-white'
@@ -437,6 +504,14 @@ export function ArchitecturePage() {
       {t.workflow.diagramTypes[view]}
     </button>
   );
+
+  if (loading && !project) {
+    return (
+      <AppShell>
+        <WorkspaceSkeleton />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell projectName={project?.name} hasUnsavedChanges={isPumlDirty}>
@@ -452,28 +527,31 @@ export function ArchitecturePage() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-600">{t.workflow.step3Desc}</p>
+            <p className="text-[13px] text-slate-600">{t.workflow.step3Desc}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setFocusMode((f) => !f)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              {focusMode ? (
-                <Minimize2 className="h-3.5 w-3.5" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
-              )}
-              {focusMode ? t.workflow.exitFocusModeBtn : t.workflow.focusModeBtn}
-            </button>
+            {model && (
+              <button
+                type="button"
+                aria-pressed={showAiSidebar}
+                onClick={() => setShowAiSidebar((s) => !s)}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  showAiSidebar
+                    ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Bot className="h-3.5 w-3.5" />
+                {showAiSidebar ? t.architecture.hideAiAssistant : t.architecture.toggleAiAssistant}
+              </button>
+            )}
 
             <button
               type="button"
-              disabled={busy}
-              onClick={() => (model ? setShowSynthesizeConfirm(true) : void handleSynthesize())}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+              disabled={busy || loading || !model}
+              onClick={() => setShowSynthesizeConfirm(true)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
               {busy ? t.architecture.synthesizing : t.architecture.synthesizeBtn}
@@ -481,9 +559,9 @@ export function ArchitecturePage() {
 
             <button
               type="button"
-              disabled={exporting}
+              disabled={exporting || loading || !model}
               onClick={handleExportZip}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
               {exporting ? t.projectDetail.generatingExport : t.workflow.exportBundleBtn}
@@ -515,7 +593,7 @@ export function ArchitecturePage() {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-emerald-900">{t.workflow.exportManifestNote}</p>
+                <p className="text-[13px] text-emerald-900">{t.workflow.exportManifestNote}</p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-emerald-800">
                   <span>
                     {t.projectDetail.exportFormats}:{' '}
@@ -550,7 +628,7 @@ export function ArchitecturePage() {
             <a
               href={latestExport.download_url}
               download
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
               <Download className="h-3.5 w-3.5" />
               {t.common.download} (.zip)
@@ -562,7 +640,7 @@ export function ArchitecturePage() {
           <div
             role="status"
             aria-live="polite"
-            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-900"
           >
             {notice}
           </div>
@@ -571,37 +649,126 @@ export function ArchitecturePage() {
         {partialWarning && (
           <div
             role="alert"
-            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] font-medium text-amber-900"
           >
-            {partialWarning}
+            <span>{partialWarning}</span>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="min-h-8 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+            >
+              {t.common.retry}
+            </button>
           </div>
         )}
 
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800"
           >
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-            <div>
-              <div className="font-semibold">{error.title}</div>
-              {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+            <div className="flex items-start gap-2 min-w-0">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <div>
+                <div className="font-semibold">{error.title}</div>
+                {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="inline-flex min-h-9 items-center rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            >
+              {t.common.retry}
+            </button>
           </div>
         )}
 
         {loading ? (
           <WorkspaceSkeleton />
+        ) : !model ? (
+          /* Baseline Gate Enforced Card */
+          <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-xs space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                <Lock className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-slate-900">
+                  {t.architecture.gateBlockedTitle}
+                </h2>
+                <p className="text-[13px] leading-relaxed text-slate-600">
+                  {t.architecture.gateBlockedDesc}
+                </p>
+              </div>
+            </div>
+
+            {gateSummary && (
+              <div className="grid gap-3 sm:grid-cols-3 text-[13px]">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <div className="text-xs font-medium text-slate-600">
+                    {t.requirements.gateCoverageLabel}
+                  </div>
+                  <div className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
+                    {gateSummary.coveragePct}%{' '}
+                    <span className="text-xs font-normal text-slate-600">
+                      ({gateSummary.coverageGaps} gaps)
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <div className="text-xs font-medium text-slate-600">
+                    {t.requirements.gateQuestionsLabel}
+                  </div>
+                  <div className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
+                    {gateSummary.pendingQuestions}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <div className="text-xs font-medium text-slate-600">
+                    {t.requirements.gateInferredLabel}
+                  </div>
+                  <div className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
+                    {gateSummary.unconfirmedInferred}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                to={`/projects/${projectId}/requirements`}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{t.architecture.gateReturnStep2Btn}</span>
+              </Link>
+
+              {gateAllClear && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleConfirmAndSynthesizeFromGate}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>
+                    {busy ? t.architecture.synthesizing : t.architecture.gateReadySynthesizeBtn}
+                  </span>
+                </button>
+              )}
+            </div>
+          </section>
         ) : (
           <div
             className={`grid gap-5 ${
-              showCodeEditor && !focusMode ? 'xl:grid-cols-12' : 'lg:grid-cols-12'
+              showCodeEditor && showAiSidebar ? 'xl:grid-cols-12' : 'lg:grid-cols-12'
             }`}
           >
             {/* Main Left Canvas: 7 Diagrams & Tech Stack */}
             <div
               className={`min-w-0 space-y-4 ${
-                focusMode
+                !showAiSidebar
                   ? 'lg:col-span-12 xl:col-span-12'
                   : showCodeEditor
                     ? 'xl:col-span-8'
@@ -636,7 +803,7 @@ export function ArchitecturePage() {
                           stackTabRef.current?.focus();
                         }
                       }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         workspaceTab === 'diagrams'
                           ? 'bg-white text-indigo-700 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -665,7 +832,7 @@ export function ArchitecturePage() {
                           diagramsTabRef.current?.focus();
                         }
                       }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         workspaceTab === 'stack'
                           ? 'bg-white text-indigo-700 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -682,7 +849,7 @@ export function ArchitecturePage() {
                         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                           isDetached
                             ? 'border-amber-200 bg-amber-50 text-amber-800'
-                            : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-800'
                         }`}
                       >
                         {isDetached ? (
@@ -709,8 +876,14 @@ export function ArchitecturePage() {
                       />
                       <button
                         type="button"
-                        onClick={() => setShowCodeEditor((s) => !s)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                        onClick={() =>
+                          setShowCodeEditor((prev) => {
+                            const next = !prev;
+                            if (next) setShowAiSidebar(false);
+                            return next;
+                          })
+                        }
+                        className={`inline-flex min-h-9 sm:min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                           showCodeEditor
                             ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -719,7 +892,13 @@ export function ArchitecturePage() {
                         <Code2 className="h-3.5 w-3.5" />
                         {showCodeEditor ? t.workflow.hidePumlBtn : t.workflow.editPumlBtn}
                         {isPumlDirty && (
-                          <span className="ml-1 h-2 w-2 rounded-full bg-amber-500" />
+                          <>
+                            <span
+                              className="ml-1 h-2 w-2 rounded-full bg-amber-500"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only">{t.requirements.unsavedChanges}</span>
+                          </>
                         )}
                       </button>
                     </div>
@@ -761,13 +940,13 @@ export function ArchitecturePage() {
                     className="space-y-4"
                   >
                     {isDetached && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">
                         <span>{t.diagramEditor.detachedBanner}</span>
                         <button
                           type="button"
                           onClick={() => setShowResetConfirm(true)}
                           disabled={busy}
-                          className="inline-flex items-center gap-1 rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           {t.diagramEditor.resetToModel}
@@ -777,21 +956,21 @@ export function ArchitecturePage() {
 
                     <div
                       className={`grid gap-4 ${
-                        showCodeEditor ? (focusMode ? 'lg:grid-cols-12' : 'xl:grid-cols-12') : ''
+                        showCodeEditor ? (!showAiSidebar ? 'lg:grid-cols-12' : 'xl:grid-cols-12') : ''
                       }`}
                     >
                       {showCodeEditor && (
                         <div
                           className={`min-w-0 flex flex-col space-y-2 ${
-                            focusMode ? 'lg:col-span-5' : 'xl:col-span-5'
+                            !showAiSidebar ? 'lg:col-span-5' : 'xl:col-span-5'
                           } ${
-                            focusMode ? 'h-[72vh] min-h-[480px]' : 'h-[58vh] min-h-[420px]'
+                            !showAiSidebar ? 'h-[72vh] min-h-[480px]' : 'h-[58vh] min-h-[420px]'
                           }`}
                         >
                           {syntaxError && (
                             <div
                               role="alert"
-                              className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700"
+                              className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800"
                             >
                               <div className="font-semibold">
                                 {t.diagramEditor.syntaxErrorTitle}
@@ -812,7 +991,7 @@ export function ArchitecturePage() {
                             type="button"
                             disabled={busy || !diagram}
                             onClick={requestSaveAndRenderPuml}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                           >
                             <span>{busy ? t.diagramEditor.savingRender : t.diagramEditor.saveRender}</span>
                             {!busy && (
@@ -826,7 +1005,7 @@ export function ArchitecturePage() {
 
                       <div
                         className={`min-w-0 ${
-                          showCodeEditor ? (focusMode ? 'lg:col-span-7' : 'xl:col-span-7') : ''
+                          showCodeEditor ? (!showAiSidebar ? 'lg:col-span-7' : 'xl:col-span-7') : ''
                         }`}
                       >
                         <DiagramCanvas
@@ -837,7 +1016,7 @@ export function ArchitecturePage() {
                           loading={loadingView}
                           zoom={zoom}
                           onZoomChange={setZoom}
-                          heightClass={focusMode ? 'h-[72vh] min-h-[480px]' : 'h-[58vh] min-h-[420px]'}
+                          heightClass={!showAiSidebar ? 'h-[72vh] min-h-[480px]' : 'h-[58vh] min-h-[420px]'}
                         />
                       </div>
                     </div>
@@ -855,146 +1034,163 @@ export function ArchitecturePage() {
                     <h2 className="text-base font-bold text-slate-900">
                       {t.architecture.stackTitle} ({stack.length})
                     </h2>
-                    <div className="grid gap-3 md:grid-cols-2">
-                      {stack.map((item, idx) => {
-                        const reqRefs = item.requirementIds ?? item.requirement_ids ?? [];
-                        return (
-                          <div
-                            key={item.id ?? `${item.layer}-${idx}`}
-                            className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                                {(t.architecture.layerLabels as Record<string, string>)[item.layer] ??
-                                  item.layer}
-                              </span>
-                              {typeof item.score === 'number' && (
-                                <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
-                                  {t.architecture.score}: {item.score}
+                    {stack.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center text-[13px] text-slate-600">
+                        {t.architecture.stackEmptyTitle}
+                      </div>
+                    ) : (
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {stack.map((item, idx) => {
+                          const reqRefs = item.requirementIds ?? item.requirement_ids ?? [];
+                          return (
+                            <div
+                              key={item.id ?? `${item.layer}-${idx}`}
+                              className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                                  {(t.architecture.layerLabels as Record<string, string>)[
+                                    item.layer
+                                  ] ?? item.layer}
                                 </span>
+                                {typeof item.score === 'number' && (
+                                  <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
+                                    {t.architecture.score}: {item.score}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="text-sm font-bold text-indigo-700">
+                                  {item.choice}
+                                </div>
+                                <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                                  {t.workflow.currentChoiceBadge}
+                                </span>
+                              </div>
+
+                              <p className="text-sm leading-relaxed text-slate-700">
+                                {item.rationale}
+                              </p>
+
+                              {reqRefs.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  <span className="text-xs font-medium text-slate-600">
+                                    {t.architecture.tracedReqs}:
+                                  </span>
+                                  {reqRefs.map((rid) => {
+                                    const matched = reqLookup.get(rid);
+                                    const chipLabel = matched?.code ?? rid;
+                                    const chipTitle = matched?.statement ?? rid;
+                                    return (
+                                      <Link
+                                        key={rid}
+                                        to={`/projects/${projectId}/requirements?selected=${encodeURIComponent(
+                                          matched?.id ?? rid,
+                                        )}`}
+                                        title={chipTitle}
+                                        className="rounded border border-indigo-200 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
+                                      >
+                                        {chipLabel}
+                                      </Link>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {(item.alternatives ?? []).length > 0 && (
+                                <div className="border-t border-slate-200 pt-2">
+                                  <div className="mb-1.5 text-xs font-medium text-slate-600">
+                                    {t.architecture.alternatives} ({t.workflow.useChoiceBtn}):
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {(item.alternatives ?? []).map((alt) => (
+                                      <button
+                                        key={alt}
+                                        type="button"
+                                        disabled={switchingLayer === item.layer}
+                                        onClick={() => handleSwapTechChoice(item.layer, alt)}
+                                        className="min-h-8 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                                      >
+                                        {alt}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
                               )}
                             </div>
-
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="text-sm font-bold text-indigo-700">{item.choice}</div>
-                              <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-semibold text-indigo-700">
-                                {t.workflow.currentChoiceBadge}
-                              </span>
-                            </div>
-
-                            <p className="text-sm leading-relaxed text-slate-700">{item.rationale}</p>
-
-                            {reqRefs.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                <span className="text-xs font-medium text-slate-600">
-                                  {t.architecture.tracedReqs}:
-                                </span>
-                                {reqRefs.map((rid) => (
-                                  <Link
-                                    key={rid}
-                                    to={`/projects/${projectId}/requirements?selected=${encodeURIComponent(rid)}`}
-                                    className="rounded border border-indigo-200 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
-                                  >
-                                    {rid}
-                                  </Link>
-                                ))}
-                              </div>
-                            )}
-
-                            {(item.alternatives ?? []).length > 0 && (
-                              <div className="border-t border-slate-200 pt-2">
-                                <div className="mb-1.5 text-xs font-medium text-slate-600">
-                                  {t.architecture.alternatives} ({t.workflow.useChoiceBtn}):
-                                </div>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {(item.alternatives ?? []).map((alt) => (
-                                    <button
-                                      key={alt}
-                                      type="button"
-                                      disabled={switchingLayer === item.layer}
-                                      onClick={() => handleSwapTechChoice(item.layer, alt)}
-                                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
-                                    >
-                                      {alt}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </section>
 
-                  {model && (
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-                      <h2 className="text-sm font-bold text-slate-900">
-                        {t.architecture.elementsTitle} ({model.elements.length})
-                      </h2>
-                      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                        {model.elements.map((el) => (
-                          <div
-                            key={el.id}
-                            className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1.5 min-w-0"
-                          >
-                            <div className="flex items-center justify-between gap-2 min-w-0">
-                              <div className="flex items-center gap-2 min-w-0">
-                                {elementIcon(el.kind)}
-                                <span className="text-xs font-bold text-slate-900 truncate">
-                                  {el.name}
-                                </span>
-                              </div>
-                              <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-600 shrink-0">
-                                {(t.architecture.elementKindLabels as Record<string, string>)[
-                                  el.kind
-                                ] ?? el.kind}
+                  <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+                    <h2 className="text-sm font-bold text-slate-900">
+                      {t.architecture.elementsTitle} ({model.elements.length})
+                    </h2>
+                    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                      {model.elements.map((el) => (
+                        <div
+                          key={el.id}
+                          className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1.5 min-w-0"
+                        >
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {elementIcon(el.kind)}
+                              <span className="text-[13px] font-bold text-slate-900 truncate">
+                                {el.name}
                               </span>
                             </div>
-                            {el.technology && (
-                              <div className="font-mono text-xs text-indigo-700 truncate">
-                                {el.technology}
-                              </div>
-                            )}
-                            {el.description && (
-                              <p className="text-sm leading-relaxed text-slate-700">{el.description}</p>
-                            )}
+                            <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-600 shrink-0">
+                              {(t.architecture.elementKindLabels as Record<string, string>)[
+                                el.kind
+                              ] ?? el.kind}
+                            </span>
                           </div>
-                        ))}
-                      </div>
-
-                      {model.relationships.length > 0 && (
-                        <div className="border-t border-slate-100 pt-3">
-                          <div className="mb-2 text-xs font-semibold text-slate-700">
-                            {t.architecture.relationshipsTitle} ({model.relationships.length})
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {model.relationships.map((rel) => (
-                              <div
-                                key={rel.id}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
-                              >
-                                <span className="font-semibold text-slate-900">
-                                  {elementMap.get(rel.source_id) ?? rel.source_id}
-                                </span>
-                                <ArrowRight className="h-3 w-3 text-indigo-600" aria-hidden="true" />
-                                <span className="font-semibold text-slate-900">
-                                  {elementMap.get(rel.target_id) ?? rel.target_id}
-                                </span>
-                                {rel.label && <span className="text-slate-600">· {rel.label}</span>}
-                              </div>
-                            ))}
-                          </div>
+                          {el.technology && (
+                            <div className="font-mono text-xs text-indigo-700 truncate">
+                              {el.technology}
+                            </div>
+                          )}
+                          {el.description && (
+                            <p className="text-sm leading-relaxed text-slate-700">{el.description}</p>
+                          )}
                         </div>
-                      )}
-                    </section>
-                  )}
+                      ))}
+                    </div>
+
+                    {model.relationships.length > 0 && (
+                      <div className="border-t border-slate-100 pt-3">
+                        <div className="mb-2 text-xs font-semibold text-slate-700">
+                          {t.architecture.relationshipsTitle} ({model.relationships.length})
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {model.relationships.map((rel) => (
+                            <div
+                              key={rel.id}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+                            >
+                              <span className="font-semibold text-slate-900">
+                                {elementMap.get(rel.source_id) ?? rel.source_id}
+                              </span>
+                              <ArrowRight className="h-3 w-3 text-indigo-600" aria-hidden="true" />
+                              <span className="font-semibold text-slate-900">
+                                {elementMap.get(rel.target_id) ?? rel.target_id}
+                              </span>
+                              {rel.label && <span className="text-slate-600">· {rel.label}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </section>
                 </div>
               )}
             </div>
 
-            {/* Right Persistent Chatbot Dock */}
-            {!focusMode && (
+            {/* Collapsible Right AI Architect Dock */}
+            {showAiSidebar && (
               <div
                 className={`min-w-0 ${
                   showCodeEditor ? 'xl:col-span-4' : 'lg:col-span-4'
@@ -1005,6 +1201,7 @@ export function ArchitecturePage() {
                     projectId={projectId}
                     activeView={activeView}
                     onModelUpdated={refreshAfterMutation}
+                    onClose={() => setShowAiSidebar(false)}
                     onSwitchView={(nextView) => {
                       setWorkspaceTab('diagrams');
                       requestViewChange(nextView);

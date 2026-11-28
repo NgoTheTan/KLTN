@@ -38,6 +38,8 @@ export function DiagramCanvas({
     scrollTop: number;
   } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
+  const [pngError, setPngError] = useState<string | null>(null);
 
   useEffect(() => {
     const endDrag = () => {
@@ -48,14 +50,63 @@ export function DiagramCanvas({
     return () => window.removeEventListener('blur', endDrag);
   }, []);
 
-  const downloadTextFile = (content: string, filename: string, mime: string) => {
-    const blob = new Blob([content], { type: mime });
+  const downloadBlob = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const downloadTextFile = (content: string, filename: string, mime: string) => {
+    downloadBlob(new Blob([content], { type: mime }), filename);
+  };
+
+  const exportPng = async () => {
+    if (!svg || exportingPng) return;
+    setExportingPng(true);
+    setPngError(null);
+    try {
+      const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      try {
+        const img = new Image();
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('SVG load failed'));
+          img.src = svgUrl;
+        });
+
+        const width = Math.max(1, img.naturalWidth || img.width || 1200);
+        const height = Math.max(1, img.naturalHeight || img.height || 800);
+        const scale = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const pngBlob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('PNG encode failed'));
+          }, 'image/png');
+        });
+        downloadBlob(pngBlob, `${viewKey}.png`);
+      } finally {
+        URL.revokeObjectURL(svgUrl);
+      }
+    } catch {
+      setPngError(t.architecture.pngExportError);
+    } finally {
+      setExportingPng(false);
+    }
   };
 
   const handleFit = () => {
@@ -109,14 +160,14 @@ export function DiagramCanvas({
           <span className="font-mono font-semibold uppercase text-indigo-700 truncate">
             {viewLabel}
           </span>
-          <span className="text-slate-300" aria-hidden="true">
+          <span className="text-slate-400" aria-hidden="true">
             ·
           </span>
-          <span className="font-mono text-slate-600 tabular-nums">{widthPct}%</span>
-          <span className="hidden sm:inline text-slate-500">· {t.workflow.panDragHint}</span>
+          <span className="font-mono text-slate-700 tabular-nums">{widthPct}%</span>
+          <span className="hidden sm:inline text-slate-600">· {t.workflow.panDragHint}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white divide-x divide-slate-200">
             <button
               type="button"
@@ -124,7 +175,7 @@ export function DiagramCanvas({
               onClick={() =>
                 downloadTextFile(puml, `${viewKey}.puml`, 'text/plain;charset=utf-8')
               }
-              className="px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="min-h-9 sm:min-h-8 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 disabled:opacity-50"
             >
               .puml
             </button>
@@ -134,9 +185,17 @@ export function DiagramCanvas({
               onClick={() =>
                 downloadTextFile(svg, `${viewKey}.svg`, 'image/svg+xml;charset=utf-8')
               }
-              className="px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="min-h-9 sm:min-h-8 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 disabled:opacity-50"
             >
               .svg
+            </button>
+            <button
+              type="button"
+              disabled={!svg || exportingPng}
+              onClick={() => void exportPng()}
+              className="min-h-9 sm:min-h-8 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 disabled:opacity-50"
+            >
+              .png
             </button>
           </div>
           <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white divide-x divide-slate-200">
@@ -145,14 +204,14 @@ export function DiagramCanvas({
               onClick={() => onZoomChange(Math.max(minZoom, +(zoom - 0.15).toFixed(2)))}
               aria-label={t.diagramEditor.zoomOut}
               title={t.diagramEditor.zoomOut}
-              className="p-1.5 text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              className="inline-flex min-h-9 min-w-9 sm:min-h-8 sm:min-w-8 items-center justify-center text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={handleFit}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              className="inline-flex min-h-9 sm:min-h-8 items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
             >
               <Maximize2 className="h-3 w-3" />
               <span>{t.workflow.fitToScreen}</span>
@@ -162,13 +221,19 @@ export function DiagramCanvas({
               onClick={() => onZoomChange(Math.min(maxZoom, +(zoom + 0.15).toFixed(2)))}
               aria-label={t.diagramEditor.zoomIn}
               title={t.diagramEditor.zoomIn}
-              className="p-1.5 text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              className="inline-flex min-h-9 min-w-9 sm:min-h-8 sm:min-w-8 items-center justify-center text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
       </div>
+
+      {pngError && (
+        <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-1.5 text-xs text-rose-800">
+          {pngError}
+        </div>
+      )}
 
       <div
         ref={scrollRef}
@@ -222,7 +287,7 @@ export function DiagramCanvas({
             dangerouslySetInnerHTML={{ __html: svg }}
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-xs text-slate-500">
+          <div className="flex h-full items-center justify-center text-[13px] text-slate-600">
             {t.common.noData}
           </div>
         )}

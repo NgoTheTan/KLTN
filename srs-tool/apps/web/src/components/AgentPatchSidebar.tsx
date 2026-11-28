@@ -28,6 +28,7 @@ interface AgentPatchSidebarProps {
   activeView?: DiagramViewType;
   onModelUpdated: () => void;
   onSwitchView?: (view: DiagramViewType) => void;
+  onClose?: () => void;
 }
 
 interface ChatMessage {
@@ -38,23 +39,45 @@ interface ChatMessage {
   decision?: 'accepted' | 'rejected' | 'auto_applied';
 }
 
+function loadStoredChat(
+  projectId: string,
+  welcomeText: string,
+): { sessionId: string | null; messages: ChatMessage[] } {
+  const defaultMessages: ChatMessage[] = [
+    { id: 'welcome', role: 'assistant', text: welcomeText },
+  ];
+  try {
+    if (typeof sessionStorage === 'undefined') {
+      return { sessionId: null, messages: defaultMessages };
+    }
+    const raw = sessionStorage.getItem(`srs_tool_chat_${projectId}`);
+    if (!raw) return { sessionId: null, messages: defaultMessages };
+    const parsed = JSON.parse(raw) as { sessionId?: string | null; messages?: ChatMessage[] };
+    const msgs =
+      Array.isArray(parsed.messages) && parsed.messages.length > 0
+        ? parsed.messages
+        : defaultMessages;
+    return { sessionId: parsed.sessionId ?? null, messages: msgs };
+  } catch {
+    return { sessionId: null, messages: defaultMessages };
+  }
+}
+
 export function AgentPatchSidebar({
   projectId,
   activeView,
   onModelUpdated,
   onSwitchView,
+  onClose,
 }: AgentPatchSidebarProps) {
   const { locale, t } = useI18n();
   const localeRef = useRef(locale);
   localeRef.current = locale;
+
+  const [initialChat] = useState(() => loadStoredChat(projectId, t.workflow.chatbotWelcome));
+  const [sessionId, setSessionId] = useState<string | null>(initialChat.sessionId);
   const [session, setSession] = useState<AgentSessionDetail | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text: t.workflow.chatbotWelcome,
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialChat.messages);
   const [input, setInput] = useState('');
   const [autoApply, setAutoApply] = useState(false);
   const [showChips, setShowChips] = useState(false);
@@ -64,6 +87,30 @@ export function AgentPatchSidebar({
   const [expandedSvg, setExpandedSvg] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const expandedDialogRef = useDialogFocusTrap(Boolean(expandedSvg));
+
+  // Reload stored thread when projectId changes
+  useEffect(() => {
+    const loaded = loadStoredChat(projectId, t.workflow.chatbotWelcome);
+    setSessionId(loaded.sessionId);
+    setMessages(loaded.messages);
+    setSession(null);
+  }, [projectId]);
+
+  // Persist chat thread per project across Step 2 <-> Step 3 route switches
+  useEffect(() => {
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      sessionStorage.setItem(
+        `srs_tool_chat_${projectId}`,
+        JSON.stringify({
+          sessionId: session?.id ?? sessionId,
+          messages: messages.slice(-40),
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [projectId, session?.id, sessionId, messages]);
 
   // Update welcome copy in-place on locale switch without wiping active chat thread
   useEffect(() => {
@@ -79,14 +126,39 @@ export function AgentPatchSidebar({
 
   useEffect(() => {
     let active = true;
-    api.agent
-      .createSession(projectId)
-      .then((s) => {
-        if (active) setSession(s);
-      })
-      .catch((err) => {
-        if (active) setError(formatApiError(err, localeRef.current));
-      });
+    if (sessionId) {
+      api.agent
+        .getSession(sessionId)
+        .then((s) => {
+          if (active) setSession(s);
+        })
+        .catch(() => {
+          // Stale session; create fresh one lazily on next message or below
+          api.agent
+            .createSession(projectId)
+            .then((s) => {
+              if (active) {
+                setSession(s);
+                setSessionId(s.id);
+              }
+            })
+            .catch((err) => {
+              if (active) setError(formatApiError(err, localeRef.current));
+            });
+        });
+    } else {
+      api.agent
+        .createSession(projectId)
+        .then((s) => {
+          if (active) {
+            setSession(s);
+            setSessionId(s.id);
+          }
+        })
+        .catch((err) => {
+          if (active) setError(formatApiError(err, localeRef.current));
+        });
+    }
     return () => {
       active = false;
     };
@@ -106,30 +178,34 @@ export function AgentPatchSidebar({
   }, [expandedSvg]);
 
   const sendPrompt = async (promptText: string) => {
-    if (!promptText.trim() || sending) return;
+    const trimmed = promptText.trim();
+    if (!trimmed || sending) return;
     setSending(true);
     setError(null);
     setShowChips(false);
 
+    const userMsgId = `u-${crypto.randomUUID()}`;
     const userMsg: ChatMessage = {
-      id: `u-${crypto.randomUUID()}`,
+      id: userMsgId,
       role: 'user',
-      text: promptText.trim(),
+      text: trimmed,
     };
     setMessages((prev) => [...prev, userMsg]);
-    setInput('');
 
     try {
       let currentSession = session;
       if (!currentSession) {
         currentSession = await api.agent.createSession(projectId);
         setSession(currentSession);
+        setSessionId(currentSession.id);
       }
 
-      const res = await api.agent.sendMessage(currentSession.id, promptText.trim(), {
+      const res = await api.agent.sendMessage(currentSession.id, trimmed, {
         auto_apply: autoApply,
         active_view: activeView,
       });
+
+      setInput('');
 
       if (res.suggested_diagram_type && onSwitchView) {
         onSwitchView(res.suggested_diagram_type);
@@ -149,6 +225,9 @@ export function AgentPatchSidebar({
       };
       setMessages((prev) => [...prev, botMsg]);
     } catch (err) {
+      // Remove failed optimistic user bubble and restore prompt so user never loses text
+      setMessages((prev) => prev.filter((m) => m.id !== userMsgId));
+      setInput(trimmed);
       setError(formatApiError(err, locale));
     } finally {
       setSending(false);
@@ -208,7 +287,7 @@ export function AgentPatchSidebar({
                 <Bot className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-xs font-bold text-slate-900 truncate">
+                <h3 className="text-[13px] font-bold text-slate-900 truncate">
                   {t.workflow.chatbotTitle}
                 </h3>
                 {activeViewLabel && (
@@ -219,19 +298,32 @@ export function AgentPatchSidebar({
               </div>
             </div>
 
-            <button
-              type="button"
-              aria-expanded={showChips}
-              onClick={() => setShowChips((s) => !s)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              <span>{t.workflow.quickPromptsToggle}</span>
-              {showChips ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-expanded={showChips}
+                onClick={() => setShowChips((s) => !s)}
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <span>{t.workflow.quickPromptsToggle}</span>
+                {showChips ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+              {onClose && (
+                <button
+                  type="button"
+                  aria-label={t.architecture.hideAiAssistant}
+                  title={t.architecture.hideAiAssistant}
+                  onClick={onClose}
+                  className="inline-flex min-h-9 min-w-9 sm:min-h-8 sm:min-w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               )}
-            </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
@@ -240,13 +332,13 @@ export function AgentPatchSidebar({
                 type="checkbox"
                 checked={autoApply}
                 onChange={(e) => setAutoApply(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
               />
               <span>{t.workflow.autoApplyToggle}</span>
             </label>
             <span
               className={`text-xs ${
-                autoApply ? 'text-amber-700 font-medium' : 'text-slate-600'
+                autoApply ? 'text-amber-800 font-medium' : 'text-slate-600'
               }`}
             >
               {autoApply ? t.workflow.directApplyWarning : t.workflow.previewFirstHint}
@@ -257,7 +349,7 @@ export function AgentPatchSidebar({
           {showChips && (
             <div className="space-y-2 pt-1.5 border-t border-slate-200/80">
               <div className="space-y-1">
-                <div className="text-xs font-semibold text-slate-600">
+                <div className="text-xs font-semibold text-slate-700">
                   {t.workflow.chipGroupDiagrams}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -275,7 +367,7 @@ export function AgentPatchSidebar({
                 </div>
               </div>
               <div className="space-y-1">
-                <div className="text-xs font-semibold text-slate-600">
+                <div className="text-xs font-semibold text-slate-700">
                   {t.workflow.chipGroupArchitecture}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -313,7 +405,7 @@ export function AgentPatchSidebar({
               )}
 
               <div
-                className={`min-w-0 max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs space-y-2 ${
+                className={`min-w-0 max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-xs space-y-2 ${
                   m.role === 'user'
                     ? 'bg-indigo-600 text-white'
                     : 'border border-slate-200 bg-white text-slate-800'
@@ -385,7 +477,7 @@ export function AgentPatchSidebar({
                           type="button"
                           disabled={decidingId === m.proposal.patch_id}
                           onClick={() => handleDecision(m.id, m.proposal!.patch_id, true)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
                         >
                           <Check className="h-3.5 w-3.5" />
                           {t.diagramEditor.acceptPatch}
@@ -394,7 +486,7 @@ export function AgentPatchSidebar({
                           type="button"
                           disabled={decidingId === m.proposal.patch_id}
                           onClick={() => handleDecision(m.id, m.proposal!.patch_id, false)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                         >
                           <X className="h-3.5 w-3.5" />
                           {t.diagramEditor.rejectPatch}
@@ -418,7 +510,7 @@ export function AgentPatchSidebar({
               <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-600 shadow-xs">
+              <div className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] text-slate-600 shadow-xs">
                 {t.workflow.chatbotThinking}
               </div>
             </div>
@@ -450,12 +542,12 @@ export function AgentPatchSidebar({
               onChange={(e) => setInput(e.target.value)}
               placeholder={t.workflow.chatbotPlaceholder}
               disabled={sending}
-              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{t.workflow.chatbotSend}</span>
@@ -486,7 +578,7 @@ export function AgentPatchSidebar({
                 type="button"
                 aria-label={t.common.close}
                 onClick={() => setExpandedSvg(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
