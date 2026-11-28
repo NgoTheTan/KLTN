@@ -82,7 +82,7 @@ export function ConfirmDialog({
               <h2 id="confirm-dialog-title" className="text-base font-bold text-slate-900">
                 {title}
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">{message}</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-slate-600">{message}</p>
             </div>
           </div>
           <button
@@ -90,7 +90,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onCancel}
             aria-label={t.common.close}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
