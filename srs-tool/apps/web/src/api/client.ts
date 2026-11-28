@@ -80,6 +80,16 @@ async function request<T = unknown>(path: string, init?: RequestInit): Promise<T
   return (await res.text()) as unknown as T;
 }
 
+export function isNetworkError(err: unknown): boolean {
+  if (err instanceof TypeError) return true;
+  if (err instanceof Error) {
+    return /failed to fetch|networkerror|load failed|fetch failed|network request failed/i.test(
+      err.message,
+    );
+  }
+  return false;
+}
+
 export function formatApiError(err: unknown, locale: Language): { title: string; hint?: string } {
   if (err instanceof ApiError) {
     const msg = err.message;
@@ -97,8 +107,8 @@ export function formatApiError(err: unknown, locale: Language): { title: string;
         title: msg,
         hint:
           locale === 'vi'
-            ? 'Gợi ý: Đã hết hạn mức token LLM hôm nay. Worker nền sẽ tự động lùi về chế độ Eco (0 LLM) ở lần chạy lại, hoặc bạn có thể đợi đặt lại hạn mức lúc 00:00 UTC.'
-            : 'Hint: Daily LLM token quota reached. The background worker automatically falls back to Eco (0 LLM) mode on retry, or wait for the 00:00 UTC quota reset.',
+            ? 'Gợi ý: Đã hết hạn mức token LLM hôm nay. Hệ thống sẽ tự động lùi về chế độ Eco (0 LLM) ở lần chạy lại, hoặc bạn có thể đợi đặt lại hạn mức lúc 00:00 UTC.'
+            : 'Hint: Daily LLM token quota reached. The system automatically falls back to Eco (0 LLM) mode on retry, or wait for the 00:00 UTC quota reset.',
       };
     }
     if (err.status === 409) {
@@ -120,6 +130,18 @@ export function formatApiError(err: unknown, locale: Language): { title: string;
       };
     }
     return { title: msg };
+  }
+  if (isNetworkError(err)) {
+    return {
+      title:
+        locale === 'vi'
+          ? 'Không thể kết nối tới máy chủ API.'
+          : 'Unable to connect to the API server.',
+      hint:
+        locale === 'vi'
+          ? 'Gợi ý: Kiểm tra dịch vụ backend (cổng 3001) đang chạy rồi nhấn Thử lại.'
+          : 'Hint: Verify the backend service (port 3001) is running, then click Retry.',
+    };
   }
   if (err instanceof Error) {
     return { title: err.message };
