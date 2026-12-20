@@ -1,33 +1,71 @@
 @import "tailwindcss";
 
+@theme {
+  --color-canvas: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f1f5f9;
+  --color-ink: #0f172a;
+  --color-ink-muted: #475569;
+  --color-border-subtle: #e2e8f0;
+  --color-border-control: #7c8aa0;
+  --color-accent: #4f46e5;
+  --color-accent-hover: #4338ca;
+  --color-accent-ring: #6366f1;
+  --color-accent-border: #c7d2fe;
+  --color-accent-soft: #eef2ff;
+  --color-accent-selection: #e0e7ff;
+  --color-accent-ink: #4338ca;
+  --color-accent-ink-deep: #1e1b4b;
+  --color-success: #047857;
+  --color-success-soft: #ecfdf5;
+  --color-success-border: #a7f3d0;
+  --color-success-ink: #065f46;
+  --color-warning: #b45309;
+  --color-warning-soft: #fffbeb;
+  --color-warning-border: #fde68a;
+  --color-warning-ink: #92400e;
+  --color-danger: #be123c;
+  --color-danger-soft: #fff1f2;
+  --color-danger-border: #fecdd3;
+  --color-danger-ink: #9f1239;
+  --color-info: #0369a1;
+  --color-info-soft: #f0f9ff;
+  --color-info-border: #bae6fd;
+  --color-info-ink: #075985;
+  --color-grid-dot: #cbd5e1;
+  --color-scrollbar-thumb-hover: #94a3b8;
+}
+
 :root {
   color-scheme: light;
   --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  background-color: #f8fafc;
-  color: #0f172a;
-  caret-color: #4f46e5;
-  -webkit-font-smoothing: antialiased;
-}
+@layer base {
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    caret-color: var(--color-accent);
+    -webkit-font-smoothing: antialiased;
+  }
 
-::selection {
-  background-color: #e0e7ff;
-  color: #1e1b4b;
-}
+  ::selection {
+    background-color: var(--color-accent-selection);
+    color: var(--color-accent-ink-deep);
+  }
 
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid #4f46e5;
-  outline-offset: 2px;
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 .tabular-nums {
@@ -35,8 +73,8 @@ textarea:focus-visible,
 }
 
 .blueprint-grid {
-  background-color: #f8fafc;
-  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(var(--color-grid-dot) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
@@ -44,32 +82,18 @@ code, pre, .font-mono {
   font-family: var(--font-mono);
 }
 
-/* CodeMirror 6 Light Mode overrides */
+/* CodeMirror 6 Light Mode overrides (gutters/active-line owned by CodeMirrorPuml EditorView.theme) */
 .cm-wrapper:focus-within {
-  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
-  border-color: #6366f1;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  border-color: var(--color-accent);
 }
 .cm-editor {
   height: 100%;
   font-family: var(--font-mono);
   font-size: 13px;
-  background-color: #ffffff;
-  color: #0f172a;
-}
-
-.cm-editor .cm-gutters {
-  background-color: #f1f5f9;
-  color: #475569;
-  border-right: 1px solid #e2e8f0;
-}
-
-.cm-editor .cm-activeLine {
-  background-color: #f8fafc;
-}
-
-.cm-editor .cm-activeLineGutter {
-  background-color: #e2e8f0;
-  color: #0f172a;
+  background-color: var(--color-surface);
+  color: var(--color-ink);
 }
 
 .cm-editor.cm-focused {
@@ -83,14 +107,31 @@ code, pre, .font-mono {
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: var(--color-surface-subtle);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--color-grid-dot);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--color-scrollbar-thumb-hover);
+}
+
+/* Intentional reduced-motion support: preserve state clarity without continuous spinning/pulsing */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-spin {
+    animation: none;
+    opacity: 0.78;
+  }
+
+  .animate-pulse {
+    animation: none;
+    opacity: 0.85;
+  }
 }
