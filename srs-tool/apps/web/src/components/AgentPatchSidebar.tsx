@@ -85,7 +85,8 @@ export function AgentPatchSidebar({
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const [error, setError] = useState<{ title: string; hint?: string } | null>(null);
   const [expandedSvg, setExpandedSvg] = useState<string | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const threadRef = useRef<HTMLDivElement | null>(null);
+  const prevMsgCountRef = useRef(initialChat.messages.length);
   const expandedDialogRef = useDialogFocusTrap(Boolean(expandedSvg));
 
   // Reload stored thread when projectId changes
@@ -165,8 +166,16 @@ export function AgentPatchSidebar({
   }, [projectId]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, sending]);
+    const added = messages.length > prevMsgCountRef.current;
+    prevMsgCountRef.current = messages.length;
+    if (!added && !sending) return;
+    const container = threadRef.current;
+    if (!container) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    container.scrollTo({ top: container.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
+  }, [messages.length, sending]);
 
   useEffect(() => {
     if (!expandedSvg) return;
@@ -278,32 +287,32 @@ export function AgentPatchSidebar({
 
   return (
     <>
-      <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+      <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
         {/* Header */}
-        <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+        <div className="border-b border-border-subtle bg-canvas/90 px-4 py-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-white">
                 <Bot className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-[13px] font-bold text-slate-900 truncate">
+                <h2 className="text-[13px] font-bold text-ink truncate">
                   {t.workflow.chatbotTitle}
-                </h3>
+                </h2>
                 {activeViewLabel && (
-                  <p className="text-xs text-slate-600 truncate font-medium">
+                  <p className="text-xs text-ink-muted truncate font-medium">
                     {activeViewLabel}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 aria-expanded={showChips}
                 onClick={() => setShowChips((s) => !s)}
-                className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <span>{t.workflow.quickPromptsToggle}</span>
                 {showChips ? (
@@ -318,7 +327,7 @@ export function AgentPatchSidebar({
                   aria-label={t.architecture.hideAiAssistant}
                   title={t.architecture.hideAiAssistant}
                   onClick={onClose}
-                  className="inline-flex min-h-9 min-w-9 sm:min-h-8 sm:min-w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="inline-flex min-h-9 min-w-9 sm:min-h-8 sm:min-w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -327,18 +336,20 @@ export function AgentPatchSidebar({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none">
+            <label htmlFor="agent-auto-apply" className="flex min-h-8 py-1 items-center gap-1.5 text-xs text-ink cursor-pointer select-none">
               <input
+                id="agent-auto-apply"
+                name="autoApply"
                 type="checkbox"
                 checked={autoApply}
                 onChange={(e) => setAutoApply(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                className="h-4 w-4 rounded border-border-control text-accent focus:ring-indigo-500"
               />
               <span>{t.workflow.autoApplyToggle}</span>
             </label>
             <span
               className={`text-xs ${
-                autoApply ? 'text-amber-800 font-medium' : 'text-slate-600'
+                autoApply ? 'text-warning-ink font-medium' : 'text-ink-muted'
               }`}
             >
               {autoApply ? t.workflow.directApplyWarning : t.workflow.previewFirstHint}
@@ -347,9 +358,9 @@ export function AgentPatchSidebar({
 
           {/* Collapsible Grouped Quick Prompt Chips */}
           {showChips && (
-            <div className="space-y-2 pt-1.5 border-t border-slate-200/80">
+            <div className="space-y-2 pt-1.5 border-t border-border-subtle/80">
               <div className="space-y-1">
-                <div className="text-xs font-semibold text-slate-700">
+                <div className="text-xs font-semibold text-ink">
                   {t.workflow.chipGroupDiagrams}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -359,7 +370,7 @@ export function AgentPatchSidebar({
                       type="button"
                       disabled={sending}
                       onClick={() => sendPrompt(chip)}
-                      className="rounded-full border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors disabled:opacity-50"
+                      className="min-h-10 sm:min-h-7 rounded-full border border-accent-border bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent-ink hover:bg-accent-selection focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors disabled:opacity-50"
                     >
                       {chip}
                     </button>
@@ -367,7 +378,7 @@ export function AgentPatchSidebar({
                 </div>
               </div>
               <div className="space-y-1">
-                <div className="text-xs font-semibold text-slate-700">
+                <div className="text-xs font-semibold text-ink">
                   {t.workflow.chipGroupArchitecture}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -377,7 +388,7 @@ export function AgentPatchSidebar({
                       type="button"
                       disabled={sending}
                       onClick={() => sendPrompt(chip)}
-                      className="rounded-full border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors disabled:opacity-50"
+                      className="min-h-10 sm:min-h-7 rounded-full border border-accent-border bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent-ink hover:bg-accent-selection focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors disabled:opacity-50"
                     >
                       {chip}
                     </button>
@@ -390,7 +401,8 @@ export function AgentPatchSidebar({
 
         {/* Chat Thread */}
         <div
-          className="flex-1 space-y-3 overflow-y-auto bg-slate-50/40 p-4"
+          ref={threadRef}
+          className="flex-1 space-y-3 overflow-y-auto bg-canvas/50 p-4"
           aria-live="polite"
         >
           {messages.map((m) => (
@@ -399,29 +411,29 @@ export function AgentPatchSidebar({
               className={`flex gap-2.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               {m.role === 'assistant' && (
-                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
+                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-selection text-accent-ink">
                   <Sparkles className="h-3.5 w-3.5" />
                 </div>
               )}
 
               <div
-                className={`min-w-0 max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-xs space-y-2 ${
+                className={`min-w-0 max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed space-y-2 ${
                   m.role === 'user'
-                    ? 'bg-indigo-600 text-white'
-                    : 'border border-slate-200 bg-white text-slate-800'
+                    ? 'bg-accent text-white shadow-xs'
+                    : 'bg-surface-subtle text-ink'
                 }`}
               >
                 <p className="whitespace-pre-wrap break-words">{m.text}</p>
 
                 {m.proposal && (
-                  <div className="space-y-2 border-t border-slate-100 pt-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <div className="space-y-2 border-t border-border-subtle pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
                       <span className="font-mono tabular-nums">
                         {m.proposal.operations_count} {t.diagramEditor.opsUnit} ·{' '}
                         {m.proposal.token_cost} {t.diagramEditor.tokensUnit}
                       </span>
                       {m.proposal.suggested_diagram_type && (
-                        <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 font-mono text-xs text-sky-700 border border-sky-200">
+                        <span className="inline-flex items-center gap-1 rounded bg-info-soft px-1.5 py-0.5 font-mono text-xs text-info-ink border border-info-border">
                           <Layers className="h-3 w-3" />
                           {t.workflow.diagramTypes[m.proposal.suggested_diagram_type]}
                         </span>
@@ -430,7 +442,7 @@ export function AgentPatchSidebar({
 
                     {m.proposal.preview_svg && !m.decision && (
                       <div className="space-y-1.5">
-                        <div className="max-h-52 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-1.5">
+                        <div className="max-h-52 overflow-auto rounded-lg border border-border-subtle bg-canvas p-1.5">
                           <div
                             className="[&_svg]:h-auto [&_svg]:w-full"
                             role="img"
@@ -441,7 +453,7 @@ export function AgentPatchSidebar({
                         <button
                           type="button"
                           onClick={() => setExpandedSvg(m.proposal!.preview_svg!)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                          className="inline-flex min-h-10 sm:min-h-7 items-center gap-1 px-2 py-1 text-xs font-medium text-accent-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
                         >
                           <Maximize2 className="h-3 w-3" />
                           {t.workflow.expandPreview}
@@ -450,7 +462,7 @@ export function AgentPatchSidebar({
                     )}
 
                     {m.decision === 'auto_applied' && (
-                      <div className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 border border-emerald-200">
+                      <div className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-xs font-medium text-success-ink border border-success-border">
                         <Check className="h-3 w-3" />
                         {t.diagramEditor.patchAccepted}
                         {m.proposal.new_version ? ` (v${m.proposal.new_version})` : ''}
@@ -458,14 +470,14 @@ export function AgentPatchSidebar({
                     )}
 
                     {m.decision === 'accepted' && (
-                      <div className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 border border-emerald-200">
+                      <div className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-xs font-medium text-success-ink border border-success-border">
                         <Check className="h-3 w-3" />
                         {t.diagramEditor.patchAccepted}
                       </div>
                     )}
 
                     {m.decision === 'rejected' && (
-                      <div className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                      <div className="inline-flex items-center gap-1 rounded-md bg-surface-subtle px-2 py-0.5 text-xs text-ink-muted">
                         <X className="h-3 w-3" />
                         {t.diagramEditor.patchRejected}
                       </div>
@@ -477,7 +489,7 @@ export function AgentPatchSidebar({
                           type="button"
                           disabled={decidingId === m.proposal.patch_id}
                           onClick={() => handleDecision(m.id, m.proposal!.patch_id, true)}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-success px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
                         >
                           <Check className="h-3.5 w-3.5" />
                           {t.diagramEditor.acceptPatch}
@@ -486,7 +498,7 @@ export function AgentPatchSidebar({
                           type="button"
                           disabled={decidingId === m.proposal.patch_id}
                           onClick={() => handleDecision(m.id, m.proposal!.patch_id, false)}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                         >
                           <X className="h-3.5 w-3.5" />
                           {t.diagramEditor.rejectPatch}
@@ -498,7 +510,7 @@ export function AgentPatchSidebar({
               </div>
 
               {m.role === 'user' && (
-                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-700">
+                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-ink">
                   <User className="h-3.5 w-3.5" />
                 </div>
               )}
@@ -507,47 +519,47 @@ export function AgentPatchSidebar({
 
           {sending && (
             <div className="flex gap-2.5 justify-start">
-              <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-accent-ink">
+                <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] text-slate-600 shadow-xs">
+              <div className="rounded-2xl bg-surface-subtle px-3.5 py-2 text-[13px] text-ink-muted">
                 {t.workflow.chatbotThinking}
               </div>
             </div>
           )}
-
-          <div ref={endRef} />
         </div>
 
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2 border-t border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+            className="flex items-start gap-2 border-t border-danger-border bg-danger-soft px-3.5 py-2.5 text-xs text-danger-ink"
           >
-            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
             <div className="min-w-0">
               <div className="font-semibold">{error.title}</div>
-              {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+              {error.hint && <div className="mt-0.5 text-danger-ink">{error.hint}</div>}
             </div>
           </div>
         )}
 
         {/* Input Composer */}
-        <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white p-3">
+        <form onSubmit={handleSubmit} className="border-t border-border-subtle bg-surface p-3">
           <div className="flex items-center gap-2 min-w-0">
             <input
+              id="agent-chat-input"
+              name="chatPrompt"
               type="text"
               aria-label={t.workflow.chatbotTitle}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={t.workflow.chatbotPlaceholder}
               disabled={sending}
-              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="min-w-0 flex-1 rounded-xl border border-border-control bg-canvas px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-indigo-500 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{t.workflow.chatbotSend}</span>
@@ -570,22 +582,22 @@ export function AgentPatchSidebar({
           <div
             ref={expandedDialogRef}
             tabIndex={-1}
-            className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden focus:outline-none"
+            className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-2xl border border-border-subtle bg-surface shadow-2xl overflow-hidden focus:outline-none"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-              <h2 className="text-sm font-bold text-slate-900">{t.diagramEditor.draftPreview}</h2>
+            <div className="flex items-center justify-between border-b border-border-subtle px-5 py-3">
+              <h2 className="text-sm font-bold text-ink">{t.diagramEditor.draftPreview}</h2>
               <button
                 type="button"
                 aria-label={t.common.close}
                 onClick={() => setExpandedSvg(null)}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="blueprint-grid flex-1 overflow-auto p-6">
               <div
-                className="mx-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xs [&_svg]:h-auto [&_svg]:w-full"
+                className="mx-auto rounded-xl border border-border-subtle bg-surface p-4 shadow-xs [&_svg]:h-auto [&_svg]:w-full"
                 role="img"
                 aria-label={t.diagramEditor.draftPreview}
                 dangerouslySetInnerHTML={{ __html: expandedSvg }}

@@ -91,8 +91,9 @@ export function RunProgressDrawer({
 
     let closed = false;
     let pollTimeout: number | null = null;
+    let pollActive = false;
     let consecutiveErrors = 0;
-    let delayMs = 1000;
+    let delayMs = 1500;
 
     const cleanupStreams = () => {
       closed = true;
@@ -103,14 +104,30 @@ export function RunProgressDrawer({
       }
     };
 
+    const hasRunChanged = (prev: RunRecord | null, next: RunRecord) =>
+      !prev ||
+      prev.status !== next.status ||
+      prev.progress !== next.progress ||
+      prev.updatedAt !== next.updatedAt;
+
     const handleEvent = (ev: MessageEvent) => {
       if (closed) return;
       try {
         const payload = JSON.parse(ev.data) as Partial<RunRecord>;
+        // Stop fallback polling once a valid SSE update arrives
+        if (pollTimeout !== null) {
+          window.clearTimeout(pollTimeout);
+          pollTimeout = null;
+        }
+        pollActive = false;
+        consecutiveErrors = 0;
+        setPollError(false);
         const base = runRef.current ?? run;
         const next: RunRecord = { ...base, ...payload };
-        runRef.current = next;
-        onRunUpdatedRef.current(next);
+        if (hasRunChanged(runRef.current, next)) {
+          runRef.current = next;
+          onRunUpdatedRef.current(next);
+        }
         if (isTerminalStatus(next.status)) {
           cleanupStreams();
           onRunFinishedRef.current();
@@ -120,9 +137,6 @@ export function RunProgressDrawer({
       }
     };
 
-    const es = api.subscribeToRun(run.id, handleEvent);
-    es.addEventListener('progress', (ev) => handleEvent(ev as MessageEvent));
-
     const schedulePoll = (waitMs: number) => {
       if (closed) return;
       pollTimeout = window.setTimeout(async () => {
@@ -131,10 +145,12 @@ export function RunProgressDrawer({
           const latest = await api.projects.getRun(run.id);
           if (closed) return;
           consecutiveErrors = 0;
-          delayMs = 1000;
+          delayMs = 1500;
           setPollError(false);
-          runRef.current = latest;
-          onRunUpdatedRef.current(latest);
+          if (hasRunChanged(runRef.current, latest)) {
+            runRef.current = latest;
+            onRunUpdatedRef.current(latest);
+          }
           if (isTerminalStatus(latest.status)) {
             cleanupStreams();
             onRunFinishedRef.current();
@@ -152,7 +168,14 @@ export function RunProgressDrawer({
       }, waitMs);
     };
 
-    schedulePoll(delayMs);
+    const es = api.subscribeToRun(run.id, handleEvent);
+    es.addEventListener('progress', (ev) => handleEvent(ev as MessageEvent));
+    // Only fall back to polling when SSE encounters an error
+    es.onerror = () => {
+      if (closed || pollActive) return;
+      pollActive = true;
+      schedulePoll(delayMs);
+    };
 
     return () => {
       cleanupStreams();
@@ -161,8 +184,8 @@ export function RunProgressDrawer({
 
   if (!run) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 text-[13px] text-slate-600 flex items-center gap-2.5">
-        <Activity className="h-4 w-4 text-indigo-600 shrink-0" />
+      <div className="rounded-xl bg-surface-subtle/80 px-3.5 py-3 text-[13px] text-ink-muted flex items-center gap-2.5 text-pretty">
+        <Activity className="h-4 w-4 text-accent shrink-0" />
         <span>{t.workflow.workerIdleNotice}</span>
       </div>
     );
@@ -216,18 +239,18 @@ export function RunProgressDrawer({
             ) : isWaitingInput ? (
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
             ) : canRetry ? (
-              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-danger" />
             ) : (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-600" />
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-accent" />
             )}
-            <span className="text-[13px] font-semibold text-slate-900 truncate">
+            <span className="text-[13px] font-semibold text-ink truncate">
               {isRunning ? t.workflow.workerAutoRunning : statusLabel}
             </span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-700 tabular-nums">
+            <span className="rounded-full bg-surface-subtle px-2 py-0.5 font-mono text-xs font-medium text-ink tabular-nums">
               {pct}%
             </span>
             {isEcoRun && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+              <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-soft px-2 py-0.5 text-xs font-semibold text-success-ink">
                 {t.projectDetail.ecoZeroLlmBadge}
               </span>
             )}
@@ -237,7 +260,7 @@ export function RunProgressDrawer({
             {isWaitingInput && projectId && (
               <Link
                 to={`/projects/${projectId}/requirements?inbox=1`}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-amber-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-warning px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
               >
                 <span>{t.projectDetail.openClarificationsBtn}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -248,7 +271,7 @@ export function RunProgressDrawer({
                 type="button"
                 disabled={cancelling}
                 onClick={() => setShowCancelConfirm(true)}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1 text-xs font-medium text-danger-ink hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
               >
                 <XCircle className="h-3.5 w-3.5" />
                 {t.projectDetail.cancelRun}
@@ -259,9 +282,9 @@ export function RunProgressDrawer({
                 type="button"
                 disabled={retrying}
                 onClick={onRetry}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
               >
-                <RotateCw className={`h-3.5 w-3.5 ${retrying ? 'animate-spin' : ''}`} />
+                <RotateCw className={`h-3.5 w-3.5 ${retrying ? 'animate-spin motion-reduce:animate-none' : ''}`} />
                 {t.projectDetail.retryWorker}
               </button>
             )}
@@ -270,7 +293,7 @@ export function RunProgressDrawer({
 
         {/* Progress Bar */}
         <div
-          className="h-2 w-full overflow-hidden rounded-full bg-slate-100"
+          className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
           role="progressbar"
           aria-label={statusLabel}
           aria-valuenow={pct}
@@ -278,26 +301,26 @@ export function RunProgressDrawer({
           aria-valuemax={100}
         >
           <div
-            className={`h-full transition-all duration-300 ${
+            className={`h-full transition-[width] duration-300 motion-reduce:transition-none ${
               succeeded
-                ? 'bg-emerald-500'
+                ? 'bg-success'
                 : isWaitingInput
-                  ? 'bg-amber-500'
+                  ? 'bg-warning'
                   : canRetry
-                    ? 'bg-rose-500'
-                    : 'bg-indigo-600'
+                    ? 'bg-danger'
+                    : 'bg-accent'
             }`}
             style={{ width: `${pct}%` }}
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 text-[13px] text-slate-600">
+        <div className="flex items-center justify-between gap-2 text-[13px] text-ink-muted">
           <span className="truncate font-medium">{t.runStages[activeStageKey]}</span>
           <button
             type="button"
             aria-expanded={showStages}
             onClick={() => setShowStages((s) => !s)}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-accent-ink hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <span>{t.projectDetail.workerStagesToggle}</span>
             {showStages ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -306,47 +329,51 @@ export function RunProgressDrawer({
 
         {/* 3-Tier DecisionRouter Telemetry */}
         {decisions && decisions.total_decisions > 0 && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-slate-700">
+          <div className="border-t border-border-subtle pt-2.5 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-ink">
               <span className="inline-flex items-center gap-1 font-semibold">
-                <Cpu className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                <Cpu className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                 {t.projectDetail.tierTelemetryTitle}
               </span>
-              <span className="font-mono text-xs text-slate-600 tabular-nums">
-                {decisions.total_decisions}
+              <span className="font-mono text-xs text-ink-muted tabular-nums">
+                {decisions.total_decisions} {t.projectDetail.decisionsUnit}
               </span>
             </div>
-            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+            <div
+              role="img"
+              aria-label={`${t.projectDetail.tierTelemetryTitle}: Rule ${Math.round(decisions.tier_breakdown.tier0_rule_pct)}%, Local ${Math.round(decisions.tier_breakdown.tier1_local_pct)}%, LLM ${Math.round(decisions.tier_breakdown.tier2_llm_pct)}%`}
+              className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
+            >
               {decisions.tier_breakdown.tier0_rule_pct > 0 && (
                 <div
-                  className="bg-emerald-500"
+                  className="bg-success"
                   style={{ width: `${decisions.tier_breakdown.tier0_rule_pct}%` }}
                 />
               )}
               {decisions.tier_breakdown.tier1_local_pct > 0 && (
                 <div
-                  className="bg-sky-500"
+                  className="bg-info"
                   style={{ width: `${decisions.tier_breakdown.tier1_local_pct}%` }}
                 />
               )}
               {decisions.tier_breakdown.tier2_llm_pct > 0 && (
                 <div
-                  className="bg-violet-500"
+                  className="bg-violet-600"
                   style={{ width: `${decisions.tier_breakdown.tier2_llm_pct}%` }}
                 />
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-slate-700 tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-ink-muted tabular-nums">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
                 Rule {Math.round(decisions.tier_breakdown.tier0_rule_pct)}%
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-sky-500" aria-hidden="true" />
+                <span className="h-2 w-2 rounded-full bg-info" aria-hidden="true" />
                 Local {Math.round(decisions.tier_breakdown.tier1_local_pct)}%
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-violet-500" aria-hidden="true" />
+                <span className="h-2 w-2 rounded-full bg-violet-600" aria-hidden="true" />
                 LLM {Math.round(decisions.tier_breakdown.tier2_llm_pct)}%
               </span>
             </div>
@@ -365,12 +392,12 @@ export function RunProgressDrawer({
                   key={key}
                   className={`rounded-lg border px-2 py-1 text-xs font-medium truncate ${
                     isDone
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      ? 'border-success-border bg-success-soft text-success-ink'
                       : isCurrent
                         ? isWaitingInput
-                          ? 'border-amber-300 bg-amber-50 text-amber-900'
-                          : 'border-indigo-300 bg-indigo-50 text-indigo-800'
-                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                          ? 'border-warning-border bg-warning-soft text-warning-ink'
+                          : 'border-indigo-300 bg-accent-soft text-accent-ink'
+                        : 'border-border-subtle bg-canvas text-ink-muted'
                   }`}
                   title={t.runStages[key]}
                 >
@@ -384,7 +411,7 @@ export function RunProgressDrawer({
         {pollError && (
           <div
             role="alert"
-            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            className="rounded-xl border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning-ink"
           >
             {t.projectDetail.pollErrorWarning}
           </div>
@@ -393,13 +420,13 @@ export function RunProgressDrawer({
         {(run.errorMessage || actionError) && (
           <div
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 space-y-1"
+            className="rounded-xl border border-danger-border bg-danger-soft px-3 py-2.5 text-xs text-danger-ink space-y-1"
           >
             <div className="font-semibold">
               {actionError ? actionError.title : t.projectDetail.workerFailedTitle}
             </div>
-            {run.errorMessage && <div className="text-rose-700">{run.errorMessage}</div>}
-            {actionError?.hint && <div className="text-rose-700">{actionError.hint}</div>}
+            {run.errorMessage && <div className="text-danger-ink">{run.errorMessage}</div>}
+            {actionError?.hint && <div className="text-danger-ink">{actionError.hint}</div>}
           </div>
         )}
       </div>
