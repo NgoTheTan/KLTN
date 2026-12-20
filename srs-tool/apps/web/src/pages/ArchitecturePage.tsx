@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Bot,
@@ -601,10 +602,7 @@ export function ArchitecturePage() {
       }}
       id={`diagram-tab-${view}`}
       type="button"
-      role="tab"
-      tabIndex={activeView === view ? 0 : -1}
-      aria-selected={activeView === view}
-      aria-controls="diagram-view-panel"
+      aria-pressed={activeView === view}
       onClick={() => requestViewChange(view)}
       onKeyDown={(e) => handleViewTabKeyDown(e, view)}
       className={`min-h-10 sm:min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
@@ -865,8 +863,8 @@ export function ArchitecturePage() {
                   </div>
                   <div className="mt-1 font-mono text-base font-bold text-ink tabular-nums">
                     {gateSummary.coveragePct}%{' '}
-                    <span className="text-xs font-normal text-slate-600">
-                      ({gateSummary.coverageGaps} gaps)
+                    <span className="text-xs font-normal text-ink-muted">
+                      ({gateSummary.coverageGaps} {t.architecture.gapsUnit})
                     </span>
                   </div>
                 </div>
@@ -914,11 +912,59 @@ export function ArchitecturePage() {
             </div>
           </section>
         ) : (
-          <div
-            className={`grid gap-5 ${
-              showCodeEditor && showAiSidebar ? 'xl:grid-cols-12' : 'lg:grid-cols-12'
-            }`}
-          >
+          <div className="space-y-4">
+            {gateSummary && !gateSummary.baselineLocked && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning-border bg-warning-soft px-4 py-3 text-[13px] text-amber-950"
+              >
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-amber-950">
+                        {t.architecture.draftPreviewTitle}
+                      </span>
+                      <span className="rounded-full border border-warning-border bg-surface px-2 py-0.5 font-mono text-xs font-semibold text-warning-ink tabular-nums">
+                        {t.architecture.draftApprovedStatus}: {gateSummary.approvedReqCount}/{gateSummary.reqCount}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-warning-ink">
+                      {t.architecture.draftPreviewDesc}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
+                  <Link
+                    to={`/projects/${projectId}/requirements`}
+                    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xl border border-amber-400 bg-surface px-3 py-1.5 text-xs font-semibold text-amber-950 whitespace-normal text-left sm:whitespace-nowrap hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.architecture.draftPreviewGoStep2}</span>
+                  </Link>
+                  {gateSummary.approvedReqCount > 0 &&
+                    gateSummary.coverageGaps === 0 &&
+                    gateSummary.pendingQuestions === 0 &&
+                    gateSummary.unconfirmedInferred === 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleConfirmAndSynthesizeFromGate}
+                        className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xl bg-warning px-3 py-1.5 text-xs font-semibold text-white whitespace-normal text-left sm:whitespace-nowrap hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
+                      >
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                        <span>{t.architecture.lockBaselineBtn}</span>
+                      </button>
+                    )}
+                </div>
+              </div>
+            )}
+            <div
+              className={`grid gap-5 ${
+                showCodeEditor && showAiSidebar ? 'xl:grid-cols-12' : 'lg:grid-cols-12'
+              }`}
+            >
             {/* Main Left Canvas: 7 Diagrams & Tech Stack */}
             <div
               className={`min-w-0 space-y-4 ${
@@ -959,8 +1005,8 @@ export function ArchitecturePage() {
                       }}
                       className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         workspaceTab === 'diagrams'
-                          ? 'bg-white text-indigo-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-surface text-accent-ink shadow-xs'
+                          : 'text-ink-muted hover:text-ink'
                       }`}
                     >
                       <Layers className="h-3.5 w-3.5" />
@@ -988,8 +1034,8 @@ export function ArchitecturePage() {
                       }}
                       className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         workspaceTab === 'stack'
-                          ? 'bg-white text-indigo-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-surface text-accent-ink shadow-xs'
+                          : 'text-ink-muted hover:text-ink'
                       }`}
                     >
                       <Cpu className="h-3.5 w-3.5" />
@@ -1002,8 +1048,8 @@ export function ArchitecturePage() {
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                           isDetached
-                            ? 'border-amber-200 bg-amber-50 text-amber-800'
-                            : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            ? 'border-warning-border bg-warning-soft text-warning-ink'
+                            : 'border-success-border bg-success-soft text-success-ink'
                         }`}
                       >
                         {isDetached ? (
@@ -1042,8 +1088,8 @@ export function ArchitecturePage() {
                         }
                         className={`inline-flex min-h-9 sm:min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                           showCodeEditor
-                            ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            ? 'border-indigo-300 bg-accent-soft text-accent-ink'
+                            : 'border-border-subtle bg-surface text-ink hover:bg-canvas'
                         }`}
                       >
                         <Code2 className="h-3.5 w-3.5" />
@@ -1064,22 +1110,24 @@ export function ArchitecturePage() {
 
                 {workspaceTab === 'diagrams' && (
                   <div
-                    role="tablist"
+                    role="group"
                     aria-label={t.workflow.tabDiagrams}
                     className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-border-subtle pt-2.5 pb-0.5"
                   >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-semibold text-slate-600 mr-1">
-                        {t.workflow.groupC4}:
-                      </span>
-                      {C4_VIEWS.map(renderViewButton)}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-semibold text-slate-600 mr-1">
-                        {t.workflow.groupBehavior}:
-                      </span>
-                      {BEHAVIOR_VIEWS.map(renderViewButton)}
-                    </div>
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 text-xs font-semibold text-ink-muted mr-0.5"
+                    >
+                      {t.workflow.groupC4}:
+                    </span>
+                    {C4_VIEWS.map(renderViewButton)}
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 text-xs font-semibold text-ink-muted ml-2 mr-0.5"
+                    >
+                      {t.workflow.groupBehavior}:
+                    </span>
+                    {BEHAVIOR_VIEWS.map(renderViewButton)}
                   </div>
                 )}
               </div>
@@ -1091,9 +1139,9 @@ export function ArchitecturePage() {
                   aria-labelledby="arch-tab-diagrams"
                 >
                   <div
-                    role="tabpanel"
+                    role="region"
                     id="diagram-view-panel"
-                    aria-labelledby={`diagram-tab-${activeView}`}
+                    aria-label={t.workflow.diagramTypes[activeView]}
                     className="space-y-4"
                   >
                     {isDetached && (
@@ -1195,10 +1243,28 @@ export function ArchitecturePage() {
                   aria-labelledby="arch-tab-stack"
                   className="space-y-5"
                 >
-                  <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-                    <h2 className="text-base font-bold text-slate-900">
-                      {t.architecture.stackTitle} ({stack.length})
-                    </h2>
+                  <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-lg font-bold text-ink">
+                        {t.architecture.stackTitle} ({stack.length})
+                      </h2>
+                      <HelpPopover
+                        label={t.architecture.stackHelpTitle}
+                        title={t.architecture.stackHelpTitle}
+                        showLabel
+                        align="right"
+                        items={[
+                          {
+                            term: t.architecture.stackHelpScoreTerm,
+                            desc: t.architecture.stackHelpScoreDesc,
+                          },
+                          {
+                            term: t.architecture.stackHelpAltTerm,
+                            desc: t.architecture.stackHelpAltDesc,
+                          },
+                        ]}
+                      />
+                    </div>
                     {stack.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-border-control bg-canvas/70 p-6 text-center text-[13px] text-ink-muted">
                         {t.architecture.stackEmptyTitle}
@@ -1221,6 +1287,7 @@ export function ArchitecturePage() {
                                 {typeof item.score === 'number' && (
                                   <span className="font-mono text-xs font-bold text-success-ink tabular-nums">
                                     {t.architecture.score}: {item.score}
+                                    {t.architecture.scoreScaleSuffix}
                                   </span>
                                 )}
                               </div>
@@ -1345,8 +1412,8 @@ export function ArchitecturePage() {
                               <span className="font-semibold text-ink">
                                 {elementMap.get(rel.source_id) ?? rel.source_id}
                               </span>
-                              <ArrowRight className="h-3 w-3 text-indigo-600" aria-hidden="true" />
-                              <span className="font-semibold text-slate-900">
+                              <ArrowRight className="h-3 w-3 text-accent" aria-hidden="true" />
+                              <span className="font-semibold text-ink">
                                 {elementMap.get(rel.target_id) ?? rel.target_id}
                               </span>
                               {rel.label && <span className="text-ink-muted">· {rel.label}</span>}
@@ -1381,6 +1448,7 @@ export function ArchitecturePage() {
                 ) : null}
               </div>
             )}
+          </div>
           </div>
         )}
       </div>
