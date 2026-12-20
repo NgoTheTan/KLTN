@@ -20,30 +20,30 @@ interface CodeMirrorPumlProps {
 
 const lightEditorTheme = EditorView.theme({
   '&': {
-    backgroundColor: '#ffffff',
-    color: '#0f172a',
+    backgroundColor: 'var(--color-surface)',
+    color: 'var(--color-ink)',
     height: '100%',
   },
   '.cm-content': {
-    caretColor: '#4f46e5',
+    caretColor: 'var(--color-accent)',
   },
   '.cm-cursor, .cm-dropCursor': {
-    borderLeftColor: '#4f46e5',
+    borderLeftColor: 'var(--color-accent)',
   },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
-    backgroundColor: '#e0e7ff',
+    backgroundColor: 'var(--color-accent-selection)',
   },
   '.cm-gutters': {
-    backgroundColor: '#f8fafc',
-    color: '#475569',
-    borderRight: '1px solid #e2e8f0',
+    backgroundColor: 'var(--color-canvas)',
+    color: 'var(--color-ink-muted)',
+    borderRight: '1px solid var(--color-border-subtle)',
   },
   '.cm-activeLine': {
-    backgroundColor: '#f8fafc',
+    backgroundColor: 'var(--color-canvas)',
   },
   '.cm-activeLineGutter': {
-    backgroundColor: '#eef2ff',
-    color: '#4338ca',
+    backgroundColor: 'var(--color-accent-soft)',
+    color: 'var(--color-accent-ink)',
   },
 });
 
@@ -153,16 +153,18 @@ export function CodeMirrorPuml({
   }, [errorLine]);
 
   return (
-    <div className="cm-wrapper flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition-shadow">
-      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-mono text-slate-600">
+    <div className="cm-wrapper flex h-full flex-col overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs transition-shadow">
+      <div className="flex items-center justify-between border-b border-border-subtle bg-canvas px-3 py-1.5 text-xs font-mono text-ink-muted">
         <span>PlantUML</span>
-        {errorLine ? (
-          <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200 tabular-nums">
-            {t.diagramEditor.errorLineLabel} {errorLine}
-          </span>
-        ) : (
-          <span className="text-emerald-700 font-medium">{t.diagramEditor.sandboxBadge}</span>
-        )}
+        <span role="status" aria-live="polite" className="inline-flex items-center">
+          {errorLine ? (
+            <span className="rounded bg-danger-soft px-2 py-0.5 text-danger-ink border border-danger-border tabular-nums">
+              {t.diagramEditor.errorLineLabel} {errorLine}
+            </span>
+          ) : (
+            <span className="text-success-ink font-medium">{t.diagramEditor.sandboxBadge}</span>
+          )}
+        </span>
       </div>
       <div ref={hostRef} className="flex-1 overflow-auto text-left" />
     </div>

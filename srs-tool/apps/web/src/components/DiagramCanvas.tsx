@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { useI18n } from '../i18n/I18nProvider';
 import { DiagramCanvasSkeleton } from './Skeleton';
@@ -16,7 +16,7 @@ interface DiagramCanvasProps {
   heightClass?: string;
 }
 
-export function DiagramCanvas({
+export const DiagramCanvas = React.memo(function DiagramCanvas({
   viewLabel,
   svg,
   puml,
@@ -40,6 +40,7 @@ export function DiagramCanvas({
   const [dragging, setDragging] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
   const [pngError, setPngError] = useState<string | null>(null);
+  const [showOfflineHint, setShowOfflineHint] = useState(false);
 
   useEffect(() => {
     const endDrag = () => {
@@ -87,7 +88,11 @@ export function DiagramCanvas({
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Canvas unavailable');
 
-        ctx.fillStyle = '#ffffff';
+        const surfaceColor =
+          (typeof window !== 'undefined' &&
+            getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim()) ||
+          '#ffffff';
+        ctx.fillStyle = surfaceColor;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0, width, height);
@@ -109,15 +114,20 @@ export function DiagramCanvas({
     }
   };
 
+  const getScrollBehavior = (): ScrollBehavior => {
+    if (typeof window === 'undefined') return 'auto';
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  };
+
   const handleFit = () => {
     onZoomChange(1);
     if (scrollRef.current) {
-      scrollRef.current.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      scrollRef.current.scrollTo({ top: 0, left: 0, behavior: getScrollBehavior() });
     }
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !scrollRef.current) return;
+    if (e.pointerType === 'touch' || e.button !== 0 || !scrollRef.current) return;
     if (dragStateRef.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStateRef.current = {
@@ -150,32 +160,46 @@ export function DiagramCanvas({
   };
 
   const widthPct = Math.round(zoom * 100);
+  const isOfflineFallback = useMemo(
+    () => Boolean(svg && svg.includes('data-renderer="offline-fallback"')),
+    [svg],
+  );
 
   return (
     <div
-      className={`flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs ${heightClass}`}
+      className={`flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs ${heightClass}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2 text-xs">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="font-mono font-semibold uppercase text-indigo-700 truncate">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-canvas/90 px-4 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="font-mono font-semibold uppercase text-accent-ink truncate">
             {viewLabel}
           </span>
           <span className="text-slate-400" aria-hidden="true">
             ·
           </span>
-          <span className="font-mono text-slate-700 tabular-nums">{widthPct}%</span>
-          <span className="hidden sm:inline text-slate-600">· {t.workflow.panDragHint}</span>
+          <span className="font-mono text-ink tabular-nums">{widthPct}%</span>
+          {isOfflineFallback && (
+            <button
+              type="button"
+              aria-expanded={showOfflineHint}
+              onClick={() => setShowOfflineHint((v) => !v)}
+              className="inline-flex min-h-8 sm:min-h-6 items-center rounded-full border border-warning-border bg-warning-soft px-2.5 py-0.5 text-xs font-medium text-warning-ink hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warning"
+            >
+              {t.diagramEditor.offlinePreviewBadge}
+            </button>
+          )}
+          <span className="hidden sm:inline text-ink-muted">· {t.workflow.panDragHint}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white divide-x divide-slate-200">
+          <div className="inline-flex items-center overflow-hidden rounded-lg border border-border-subtle bg-surface divide-x divide-border-subtle">
             <button
               type="button"
               disabled={!puml}
               onClick={() =>
                 downloadTextFile(puml, `${viewKey}.puml`, 'text/plain;charset=utf-8')
               }
-              className="min-h-9 sm:min-h-8 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="min-h-11 md:min-h-8 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:opacity-50"
             >
               .puml
             </button>
@@ -185,7 +209,7 @@ export function DiagramCanvas({
               onClick={() =>
                 downloadTextFile(svg, `${viewKey}.svg`, 'image/svg+xml;charset=utf-8')
               }
-              className="min-h-9 sm:min-h-8 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="min-h-11 md:min-h-8 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:opacity-50"
             >
               .svg
             </button>
@@ -193,25 +217,25 @@ export function DiagramCanvas({
               type="button"
               disabled={!svg || exportingPng}
               onClick={() => void exportPng()}
-              className="min-h-9 sm:min-h-8 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="min-h-11 md:min-h-8 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:opacity-50"
             >
               .png
             </button>
           </div>
-          <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white divide-x divide-slate-200">
+          <div className="inline-flex items-center overflow-hidden rounded-lg border border-border-subtle bg-surface divide-x divide-border-subtle">
             <button
               type="button"
               onClick={() => onZoomChange(Math.max(minZoom, +(zoom - 0.15).toFixed(2)))}
               aria-label={t.diagramEditor.zoomOut}
               title={t.diagramEditor.zoomOut}
-              className="inline-flex min-h-9 min-w-9 sm:min-h-8 sm:min-w-8 items-center justify-center text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              className="inline-flex min-h-11 min-w-11 md:min-h-8 md:min-w-8 items-center justify-center text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={handleFit}
-              className="inline-flex min-h-9 sm:min-h-8 items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              className="inline-flex min-h-11 md:min-h-8 items-center gap-1 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
             >
               <Maximize2 className="h-3 w-3" />
               <span>{t.workflow.fitToScreen}</span>
@@ -221,7 +245,7 @@ export function DiagramCanvas({
               onClick={() => onZoomChange(Math.min(maxZoom, +(zoom + 0.15).toFixed(2)))}
               aria-label={t.diagramEditor.zoomIn}
               title={t.diagramEditor.zoomIn}
-              className="inline-flex min-h-9 min-w-9 sm:min-h-8 sm:min-w-8 items-center justify-center text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              className="inline-flex min-h-11 min-w-11 md:min-h-8 md:min-w-8 items-center justify-center text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
@@ -229,8 +253,17 @@ export function DiagramCanvas({
         </div>
       </div>
 
+      {isOfflineFallback && showOfflineHint && (
+        <div
+          role="status"
+          className="border-b border-warning-border bg-warning-soft px-4 py-2 text-xs text-warning-ink"
+        >
+          {t.diagramEditor.offlinePreviewTooltip}
+        </div>
+      )}
+
       {pngError && (
-        <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-1.5 text-xs text-rose-800">
+        <div role="alert" className="border-b border-danger-border bg-danger-soft px-4 py-1.5 text-xs text-danger-ink">
           {pngError}
         </div>
       )}
@@ -246,16 +279,16 @@ export function DiagramCanvas({
           const step = 64;
           if (e.key === 'ArrowLeft') {
             e.preventDefault();
-            el.scrollBy({ left: -step, behavior: 'smooth' });
+            el.scrollBy({ left: -step, behavior: getScrollBehavior() });
           } else if (e.key === 'ArrowRight') {
             e.preventDefault();
-            el.scrollBy({ left: step, behavior: 'smooth' });
+            el.scrollBy({ left: step, behavior: getScrollBehavior() });
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            el.scrollBy({ top: -step, behavior: 'smooth' });
+            el.scrollBy({ top: -step, behavior: getScrollBehavior() });
           } else if (e.key === 'ArrowDown') {
             e.preventDefault();
-            el.scrollBy({ top: step, behavior: 'smooth' });
+            el.scrollBy({ top: step, behavior: getScrollBehavior() });
           } else if (e.key === '+' || e.key === '=') {
             e.preventDefault();
             onZoomChange(Math.min(maxZoom, +(zoom + 0.15).toFixed(2)));
@@ -272,7 +305,7 @@ export function DiagramCanvas({
         onPointerUp={clearDrag}
         onPointerCancel={clearDrag}
         onLostPointerCapture={clearDrag}
-        className={`blueprint-grid flex-1 overflow-auto p-4 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
+        className={`blueprint-grid flex-1 overflow-auto p-4 select-none [touch-action:pan-x_pan-y_pinch-zoom] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
           dragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       >
@@ -281,17 +314,19 @@ export function DiagramCanvas({
         ) : svg ? (
           <div
             style={{ width: `${Math.max(Math.round(minZoom * 100), widthPct)}%` }}
-            className="mx-auto rounded-xl border border-slate-200 bg-white p-3 shadow-xs [&_svg]:h-auto [&_svg]:w-full"
+            className={`mx-auto rounded-lg bg-surface p-3 [&_svg]:h-auto [&_svg]:w-full ${
+              isOfflineFallback && zoom >= 1 ? 'min-w-[640px] sm:min-w-0' : 'min-w-0'
+            }`}
             role="img"
             aria-label={viewLabel}
             dangerouslySetInnerHTML={{ __html: svg }}
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-[13px] text-slate-600">
+          <div className="flex h-full items-center justify-center text-[13px] text-ink-muted">
             {t.common.noData}
           </div>
         )}
       </div>
     </div>
   );
-}
+});
