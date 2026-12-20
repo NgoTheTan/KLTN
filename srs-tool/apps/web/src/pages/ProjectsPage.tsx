@@ -34,7 +34,7 @@ export function ProjectsPage() {
   const { locale, t } = useI18n();
   const localeRef = useRef(locale);
   localeRef.current = locale;
-  const { refreshUsage } = useAuth();
+  const { refreshUsage, retryConnection } = useAuth();
   const navigate = useNavigate();
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -175,59 +175,66 @@ export function ProjectsPage() {
     <AppShell>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs">
           <div className="space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">
               {t.projects.title}
             </h1>
-            <p className="text-sm text-slate-600">{t.projects.subtitle}</p>
-            <div className="pt-1 text-xs text-slate-600">
-              <span className="font-semibold text-slate-700">{t.workflow.threeStepFlowLabel}:</span>{' '}
+            <p className="text-sm text-ink-muted">{t.projects.subtitle}</p>
+            <div className="pt-1 text-xs text-ink-muted">
+              <span className="font-semibold text-ink">{t.workflow.threeStepFlowLabel}:</span>{' '}
               <span>{t.workflow.step1Short}</span> → <span>{t.workflow.step2Short}</span> →{' '}
               <span>{t.workflow.step3Short}</span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              disabled={creatingSample}
-              onClick={handleCreateSample}
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 transition-colors"
-            >
-              <Sparkles className="h-4 w-4" />
-              {creatingSample ? t.projects.creatingSample : t.projects.createSample}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setModalError(null);
-                setShowCreateModal(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
-            >
-              <Plus className="h-4 w-4" />
-              {t.projects.newProject}
-            </button>
-          </div>
+          {(loading || projects.length > 0) && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={creatingSample}
+                onClick={handleCreateSample}
+                className="inline-flex items-center gap-2 rounded-xl border border-accent-border bg-accent-soft px-4 py-2.5 text-xs font-semibold text-accent-ink hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 transition-colors"
+              >
+                <Sparkles className="h-4 w-4" />
+                {creatingSample ? t.projects.creatingSample : t.projects.createSample}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalError(null);
+                  setShowCreateModal(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
+              >
+                <Plus className="h-4 w-4" />
+                {t.projects.newProject}
+              </button>
+            </div>
+          )}
         </div>
 
         {error && (
           <div
             role="alert"
-            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-soft p-4 text-sm text-danger-ink"
           >
             <div className="flex items-start gap-2.5 min-w-0">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
               <div>
                 <div className="font-semibold">{error.title}</div>
-                {error.hint && <div className="mt-1 text-[13px] text-rose-700">{error.hint}</div>}
+                {error.hint && <div className="mt-1 text-[13px] text-danger-ink">{error.hint}</div>}
               </div>
             </div>
             <button
               type="button"
-              onClick={() => void loadProjects()}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              onClick={() => {
+                void (async () => {
+                  await retryConnection();
+                  await loadProjects();
+                })();
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-danger-border bg-surface px-3 py-1.5 text-xs font-semibold text-danger-ink hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
               {t.common.retry}
             </button>
@@ -237,16 +244,17 @@ export function ProjectsPage() {
         {loading ? (
           <ProjectCardsSkeleton />
         ) : projects.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-14 text-center">
+          error ? null : (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border-control bg-surface p-6 sm:p-14 text-center">
             <FolderKanban className="h-12 w-12 text-indigo-500 mb-3" />
-            <h2 className="text-base font-semibold text-slate-900">{t.projects.emptyTitle}</h2>
-            <p className="mt-1 max-w-md text-sm text-slate-600">{t.projects.emptyDesc}</p>
+            <h2 className="text-base font-semibold text-ink">{t.projects.emptyTitle}</h2>
+            <p className="mt-1 max-w-md text-sm text-ink-muted text-pretty">{t.projects.emptyDesc}</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 onClick={handleCreateSample}
                 disabled={creatingSample}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                className="min-h-10 rounded-xl bg-accent px-4 py-2.5 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
               >
                 {t.projects.createSample}
               </button>
@@ -256,33 +264,40 @@ export function ProjectsPage() {
                   setModalError(null);
                   setShowCreateModal(true);
                 }}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="min-h-10 rounded-xl border border-border-control bg-surface px-4 py-2.5 text-xs font-semibold text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 {t.projects.newProject}
               </button>
             </div>
           </div>
+          )
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {projects.map((p) => {
               const baselineLocked = Boolean(
                 (p.constraints as Record<string, unknown> | undefined)?.baseline_locked,
               );
-              const covPct = Math.round(p.coverage_summary?.coverage_pct ?? 0);
+              const covPct = p.coverage_summary
+                ? Math.round(p.coverage_summary.coverage_pct ?? 0)
+                : baselineLocked
+                  ? 100
+                  : null;
 
               return (
                 <div
                   key={p.id}
-                  className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-indigo-400 hover:shadow-md transition-all"
+                  className="group flex flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs hover:border-indigo-400 hover:shadow-md transition-colors"
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2 min-w-0">
-                      <Link
-                        to={`/projects/${p.id}`}
-                        className="min-w-0 flex-1 text-base font-bold text-slate-900 group-hover:text-indigo-600 line-clamp-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
-                      >
-                        {p.name}
-                      </Link>
+                      <h2 className="min-w-0 flex-1 text-lg font-bold text-ink">
+                        <Link
+                          to={`/projects/${p.id}`}
+                          className="group-hover:text-accent line-clamp-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                        >
+                          {p.name}
+                        </Link>
+                      </h2>
                       <button
                         type="button"
                         onClick={() => {
@@ -291,7 +306,7 @@ export function ProjectsPage() {
                         }}
                         aria-label={`${t.common.delete}: ${p.name}`}
                         title={t.common.delete}
-                        className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                        className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -301,16 +316,16 @@ export function ProjectsPage() {
                       {(p.platforms || []).map((pl) => (
                         <span
                           key={pl}
-                          className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold uppercase text-indigo-700"
+                          className="rounded-md border border-accent-border bg-accent-soft px-2 py-0.5 text-xs font-semibold uppercase text-accent-ink"
                         >
                           {pl}
                         </span>
                       ))}
-                      <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs uppercase text-slate-700">
+                      <span className="rounded-md border border-border-subtle bg-surface-subtle px-2 py-0.5 font-mono text-xs uppercase text-ink">
                         {p.outputLanguage}
                       </span>
                       {baselineLocked && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-success-border bg-success-soft px-2 py-0.5 text-xs font-semibold text-success-ink">
                           <Lock className="h-3 w-3" />
                           {t.projects.baselineLocked}
                         </span>
@@ -318,43 +333,63 @@ export function ProjectsPage() {
                     </div>
 
                     <div className="space-y-1.5 pt-1">
-                      <div className="flex justify-between text-xs text-slate-600">
+                      <div className="flex justify-between text-xs text-ink-muted">
                         <span>{t.projects.coverage}</span>
-                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                          {covPct}%
+                        <span className="font-mono font-semibold text-ink tabular-nums">
+                          {covPct === null ? '—' : `${covPct}%`}
                         </span>
                       </div>
                       <div
-                        className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
                         role="progressbar"
                         aria-label={t.projects.coverage}
-                        aria-valuenow={covPct}
+                        aria-valuenow={covPct ?? 0}
                         aria-valuemin={0}
                         aria-valuemax={100}
                       >
-                        <div
-                          className={`h-full transition-all ${
-                            covPct === 100 ? 'bg-emerald-500' : 'bg-indigo-600'
-                          }`}
-                          style={{ width: `${covPct}%` }}
-                        />
+                        {covPct !== null && (
+                          <div
+                            className={`h-full transition-[width] motion-reduce:transition-none ${
+                              covPct === 100 ? 'bg-success' : 'bg-accent'
+                            }`}
+                            style={{ width: `${covPct}%` }}
+                          />
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
-                    <span className="text-xs text-slate-600 tabular-nums">
+                  <div className="mt-5 flex items-center justify-between border-t border-border-subtle pt-3">
+                    <span className="text-xs text-ink-muted tabular-nums">
                       {new Date(p.createdAt).toLocaleDateString(
                         locale === 'vi' ? 'vi-VN' : 'en-US',
                       )}
                     </span>
-                    <Link
-                      to={`/projects/${p.id}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
-                    >
-                      <span>{t.projects.openProject}</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {baselineLocked && (
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <Link
+                            to={`/projects/${p.id}/requirements`}
+                            className="inline-flex min-h-10 sm:min-h-7 items-center rounded-md px-2 py-1 font-medium text-ink-muted hover:bg-surface-subtle hover:text-accent-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          >
+                            {t.nav.requirements}
+                          </Link>
+                          <Link
+                            to={`/projects/${p.id}/architecture`}
+                            className="inline-flex min-h-10 sm:min-h-7 items-center rounded-md px-2 py-1 font-medium text-ink-muted hover:bg-surface-subtle hover:text-accent-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          >
+                            {t.nav.architecture}
+                          </Link>
+                        </div>
+                      )}
+                      <Link
+                        to={`/projects/${p.id}`}
+                        className="inline-flex min-h-10 sm:min-h-7 py-1 items-center gap-1 text-xs font-semibold text-accent-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                      >
+                        <span>{t.projects.openProject}</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               );
@@ -377,17 +412,17 @@ export function ProjectsPage() {
           <div
             ref={createModalRef}
             tabIndex={-1}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl focus:outline-none"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-6 shadow-2xl focus:outline-none"
           >
-            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 id="create-project-title" className="text-base font-bold text-slate-900">
+            <div className="mb-4 flex items-center justify-between border-b border-border-subtle pb-3">
+              <h2 id="create-project-title" className="text-base font-bold text-ink">
                 {t.projects.modalTitle}
               </h2>
               <button
                 type="button"
                 aria-label={t.common.close}
                 onClick={() => setShowCreateModal(false)}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -396,12 +431,12 @@ export function ProjectsPage() {
             {modalError && (
               <div
                 role="alert"
-                className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                className="mb-4 flex items-start gap-2 rounded-xl border border-danger-border bg-danger-soft p-3 text-xs text-danger-ink"
               >
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                 <div>
                   <div className="font-semibold">{modalError.title}</div>
-                  {modalError.hint && <div className="mt-0.5 text-rose-700">{modalError.hint}</div>}
+                  {modalError.hint && <div className="mt-0.5 text-danger-ink">{modalError.hint}</div>}
                 </div>
               </div>
             )}
@@ -410,7 +445,7 @@ export function ProjectsPage() {
               <div>
                 <label
                   htmlFor="new-project-name"
-                  className="mb-1 block text-xs font-semibold text-slate-700"
+                  className="mb-1 block text-xs font-semibold text-ink"
                 >
                   {t.projects.projectName}
                 </label>
@@ -421,12 +456,12 @@ export function ProjectsPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={t.projects.projectNamePlaceholder}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full rounded-xl border border-border-control bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
 
               <fieldset>
-                <legend className="mb-1.5 text-xs font-semibold text-slate-700">
+                <legend className="mb-1.5 text-xs font-semibold text-ink">
                   {t.projects.platforms}
                 </legend>
                 <div className="flex flex-wrap gap-2">
@@ -438,10 +473,10 @@ export function ProjectsPage() {
                         type="button"
                         aria-pressed={active}
                         onClick={() => togglePlatform(pl)}
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                           active
-                            ? 'border-indigo-600 bg-indigo-600 text-white'
-                            : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
+                            ? 'border-indigo-600 bg-accent text-white'
+                            : 'border-border-control bg-surface text-ink hover:border-slate-400'
                         }`}
                       >
                         {pl}
@@ -452,7 +487,7 @@ export function ProjectsPage() {
               </fieldset>
 
               <fieldset>
-                <legend className="mb-1.5 text-xs font-semibold text-slate-700">
+                <legend className="mb-1.5 text-xs font-semibold text-ink">
                   {t.projects.outputLang}
                 </legend>
                 <div className="grid grid-cols-2 gap-2">
@@ -464,8 +499,8 @@ export function ProjectsPage() {
                       onClick={() => setOutputLanguage(lang)}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         outputLanguage === lang
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                          ? 'border-indigo-600 bg-accent-soft text-accent-ink'
+                          : 'border-border-control bg-surface text-ink hover:bg-canvas'
                       }`}
                     >
                       {lang}
@@ -474,12 +509,12 @@ export function ProjectsPage() {
                 </div>
               </fieldset>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70">
+              <div className="rounded-xl border border-border-subtle bg-canvas/70">
                 <button
                   type="button"
                   aria-expanded={showConstraints}
                   onClick={() => setShowConstraints((s) => !s)}
-                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl"
+                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-ink hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl"
                 >
                   <span>{t.projects.constraintsTitle}</span>
                   {showConstraints ? (
@@ -490,12 +525,12 @@ export function ProjectsPage() {
                 </button>
 
                 {showConstraints && (
-                  <div className="border-t border-slate-200 p-3.5 space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
+                  <div className="border-t border-border-subtle p-3.5 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label
                           htmlFor="new-project-team-size"
-                          className="mb-1 block text-xs text-slate-600"
+                          className="mb-1 block text-xs text-ink-muted"
                         >
                           {t.projects.teamSize}
                         </label>
@@ -506,13 +541,13 @@ export function ProjectsPage() {
                           max={100}
                           value={teamSize}
                           onChange={(e) => setTeamSize(Number(e.target.value) || 1)}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                          className="w-full rounded-lg border border-border-control bg-surface px-2.5 py-1.5 text-xs text-ink"
                         />
                       </div>
                       <div>
                         <label
                           htmlFor="new-project-budget"
-                          className="mb-1 block text-xs text-slate-600"
+                          className="mb-1 block text-xs text-ink-muted"
                         >
                           {t.projects.budgetTier}
                         </label>
@@ -522,7 +557,7 @@ export function ProjectsPage() {
                           onChange={(e) =>
                             setBudgetTier(e.target.value as 'low' | 'medium' | 'high')
                           }
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                          className="w-full rounded-lg border border-border-control bg-surface px-2.5 py-1.5 text-xs text-ink"
                         >
                           <option value="low">{t.projects.budgetLow}</option>
                           <option value="medium">{t.projects.budgetMedium}</option>
@@ -530,12 +565,14 @@ export function ProjectsPage() {
                         </select>
                       </div>
                     </div>
-                    <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <label htmlFor="project-open-source" className="flex min-h-9 py-1 items-center gap-2 text-xs text-ink cursor-pointer">
                       <input
+                        id="project-open-source"
+                        name="openSourceOnly"
                         type="checkbox"
                         checked={openSourceOnly}
                         onChange={(e) => setOpenSourceOnly(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                        className="h-3.5 w-3.5 rounded border-border-control text-accent"
                       />
                       {t.projects.openSourceOnly}
                     </label>
@@ -547,14 +584,14 @@ export function ProjectsPage() {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="rounded-xl border border-border-control bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                  className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                 >
                   {submitting ? t.common.loading : t.common.create}
                 </button>
