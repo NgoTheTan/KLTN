@@ -1652,21 +1652,21 @@ export function RequirementsPage() {
               </button>
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-5">
+            <div className="flex-1 space-y-3 overflow-y-auto bg-canvas/50 p-5">
               {suggestionsError && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                  className="rounded-xl border border-danger-border bg-danger-soft p-3 text-xs text-danger-ink"
                 >
                   <div className="font-semibold">{suggestionsError.title}</div>
                   {suggestionsError.hint && (
-                    <div className="mt-0.5 text-rose-700">{suggestionsError.hint}</div>
+                    <div className="mt-0.5 text-danger-ink">{suggestionsError.hint}</div>
                   )}
                 </div>
               )}
 
               {openSuggestions.length === 0 ? (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-[13px] text-emerald-900 flex items-center gap-2">
+                <div className="rounded-xl border border-success-border bg-success-soft p-4 text-[13px] text-emerald-900 flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                   <span>{t.workflow.suggestionsEmpty}</span>
                 </div>
@@ -1674,30 +1674,30 @@ export function RequirementsPage() {
                 openSuggestions.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-2.5"
+                    className="rounded-xl border border-border-subtle bg-surface p-4 shadow-xs space-y-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-[13px] font-bold text-slate-900">
+                      <span className="text-[13px] font-bold text-ink">
                         {locale === 'en' ? item.topic.en : item.topic.vi}
                       </span>
                       <div className="flex items-center gap-1">
-                        <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-xs font-semibold uppercase text-indigo-700">
+                        <span className="rounded bg-accent-soft border border-accent-border px-1.5 py-0.5 text-xs font-semibold uppercase text-accent-ink">
                           {item.platform}
                         </span>
-                        <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                        <span className="rounded bg-warning-soft border border-warning-border px-1.5 py-0.5 text-xs font-medium text-warning-ink">
                           {t.requirements.levelLabels[item.level] ?? item.level}
                         </span>
                       </div>
                     </div>
 
                     {item.suggested_statement && (
-                      <p className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[13px] leading-relaxed text-slate-700">
+                      <p className="rounded-lg border border-border-subtle bg-canvas p-2.5 text-[13px] leading-relaxed text-ink">
                         {item.suggested_statement}
                       </p>
                     )}
 
                     {item.default_metric && (
-                      <div className="font-mono text-xs text-slate-600">
+                      <div className="font-mono text-xs text-ink-muted">
                         {t.requirements.metricLabel}: {item.default_metric}
                       </div>
                     )}
@@ -1707,7 +1707,7 @@ export function RequirementsPage() {
                         type="button"
                         disabled={applyingItemId === item.id}
                         onClick={() => handleToggleChecklistNa(item, true)}
-                        className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                        className="min-h-8 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                       >
                         {t.projectDetail.markNa}
                       </button>
@@ -1715,7 +1715,7 @@ export function RequirementsPage() {
                         type="button"
                         disabled={applyingItemId === item.id}
                         onClick={() => handleApplySuggestion(item)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         {t.workflow.addSuggestion}
@@ -1726,11 +1726,11 @@ export function RequirementsPage() {
               )}
 
               {dismissedSuggestions.length > 0 && (
-                <div className="pt-2 border-t border-slate-200">
+                <div className="pt-2 border-t border-border-subtle">
                   <button
                     type="button"
                     onClick={() => setShowDismissedSuggestions((s) => !s)}
-                    className="rounded text-xs font-semibold text-slate-600 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="inline-flex min-h-8 items-center rounded px-2 py-1 text-xs font-semibold text-ink-muted hover:text-accent-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     {showDismissedSuggestions
                       ? t.requirements.hideDismissed
@@ -1741,16 +1741,16 @@ export function RequirementsPage() {
                       {dismissedSuggestions.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface p-3 text-xs"
                         >
-                          <span className="text-slate-700">
+                          <span className="text-ink">
                             {locale === 'en' ? item.topic.en : item.topic.vi}
                           </span>
                           <button
                             type="button"
                             disabled={applyingItemId === item.id}
                             onClick={() => handleToggleChecklistNa(item, false)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-xs font-medium text-accent-ink hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                           >
                             <RotateCcw className="h-3 w-3" />
                             {t.projectDetail.reopenItem}
@@ -1780,11 +1780,11 @@ export function RequirementsPage() {
           <div
             ref={gateModalRef}
             tabIndex={-1}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4 focus:outline-none"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-6 shadow-2xl space-y-4 focus:outline-none"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3">
               <div>
-                <h2 id="gate-modal-title" className="text-base font-bold text-slate-900">
+                <h2 id="gate-modal-title" className="text-base font-bold text-ink">
                   {t.requirements.gateModalTitle}
                 </h2>
                 <p className="mt-1 text-[13px] text-slate-600">{t.requirements.gateModalDesc}</p>
@@ -1793,19 +1793,19 @@ export function RequirementsPage() {
                 type="button"
                 aria-label={t.common.close}
                 onClick={() => setShowGateModal(false)}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/70 text-[13px]">
+            <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-canvas/70 text-[13px]">
               <div className="flex items-center justify-between gap-2 p-3.5">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-ink">
                     {t.requirements.gateCoverageLabel}
                   </div>
-                  <div className="text-xs text-slate-600 tabular-nums">
+                  <div className="text-xs text-ink-muted tabular-nums">
                     {coveragePct}% ({coverageGaps} {t.projectDetail.filterUnresolved}/
                     {t.projectDetail.filterUnmapped})
                   </div>
@@ -1814,7 +1814,7 @@ export function RequirementsPage() {
                   <Link
                     to={`/projects/${projectId}`}
                     onClick={() => setShowGateModal(false)}
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                    className="rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning-ink hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                   >
                     {t.requirements.gateGoStep1}
                   </Link>
@@ -1825,10 +1825,10 @@ export function RequirementsPage() {
 
               <div className="flex items-center justify-between gap-2 p-3.5">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-ink">
                     {t.requirements.gateQuestionsLabel}
                   </div>
-                  <div className="text-xs text-slate-600 tabular-nums">{pendingQuestionsCount}</div>
+                  <div className="text-xs text-ink-muted tabular-nums">{pendingQuestionsCount}</div>
                 </div>
                 {pendingQuestionsCount > 0 ? (
                   <button
@@ -1837,7 +1837,7 @@ export function RequirementsPage() {
                       setShowGateModal(false);
                       setShowInbox(true);
                     }}
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                    className="rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning-ink hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                   >
                     {t.requirements.gateOpenInbox}
                   </button>
@@ -1848,10 +1848,10 @@ export function RequirementsPage() {
 
               <div className="flex items-center justify-between gap-2 p-3.5">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-ink">
                     {t.requirements.gateInferredLabel}
                   </div>
-                  <div className="text-xs text-slate-600 tabular-nums">
+                  <div className="text-xs text-ink-muted tabular-nums">
                     {unconfirmedInferredCount}
                   </div>
                 </div>
@@ -1867,7 +1867,7 @@ export function RequirementsPage() {
                       setShowMoreFilters(true);
                       setShowGateModal(false);
                     }}
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                    className="rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning-ink hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                   >
                     {t.requirements.gateFilterInferred}
                   </button>
@@ -1880,8 +1880,8 @@ export function RequirementsPage() {
             <div
               className={`rounded-xl border px-3.5 py-2.5 text-[13px] font-medium ${
                 gateAllClear
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                  : 'border-amber-200 bg-amber-50 text-amber-900'
+                  ? 'border-success-border bg-success-soft text-emerald-900'
+                  : 'border-warning-border bg-warning-soft text-warning-ink'
               }`}
             >
               {gateAllClear ? t.requirements.gateAllClear : t.requirements.gateHasBlockers}
@@ -1890,22 +1890,22 @@ export function RequirementsPage() {
             {gateError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-soft p-3 text-xs text-danger-ink"
               >
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                 <div>
                   <div className="font-semibold">{gateError.title}</div>
-                  {gateError.hint && <div className="mt-0.5 text-rose-700">{gateError.hint}</div>}
+                  {gateError.hint && <div className="mt-0.5 text-danger-ink">{gateError.hint}</div>}
                 </div>
               </div>
             )}
 
-            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
               <button
                 type="button"
                 disabled={confirmingDesign}
                 onClick={() => setShowGateModal(false)}
-                className="min-h-9 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="min-h-9 rounded-xl border border-border-control bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 {t.common.cancel}
               </button>
@@ -1913,7 +1913,7 @@ export function RequirementsPage() {
                 type="button"
                 disabled={confirmingDesign || !gateAllClear}
                 onClick={handleConfirmRequirementsAndDesign}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-success px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {confirmingDesign ? t.workflow.confirmingDesign : t.requirements.gateProceedConfirm}
@@ -1957,12 +1957,12 @@ export function RequirementsPage() {
           <div
             ref={glossaryDrawerRef}
             tabIndex={-1}
-            className="flex h-full w-full max-w-lg flex-col border-l border-slate-200 bg-white shadow-2xl focus:outline-none"
+            className="flex h-full w-full max-w-lg flex-col border-l border-border-subtle bg-surface shadow-2xl focus:outline-none"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
               <div className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5 text-indigo-600" />
-                <h2 id="glossary-drawer-title" className="text-base font-semibold text-slate-900">
+                <BookOpen className="h-5 w-5 text-accent" />
+                <h2 id="glossary-drawer-title" className="text-base font-semibold text-ink">
                   {t.requirements.glossaryTitle}
                 </h2>
               </div>
@@ -1970,36 +1970,36 @@ export function RequirementsPage() {
                 type="button"
                 aria-label={t.common.close}
                 onClick={() => setShowGlossary(false)}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex-1 space-y-4 overflow-y-auto p-5 bg-slate-50/50">
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 bg-canvas/50">
               {glossaryError && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                  className="rounded-xl border border-danger-border bg-danger-soft p-3 text-xs text-danger-ink"
                 >
                   <div className="font-semibold">{glossaryError.title}</div>
                   {glossaryError.hint && (
-                    <div className="mt-0.5 text-rose-700">{glossaryError.hint}</div>
+                    <div className="mt-0.5 text-danger-ink">{glossaryError.hint}</div>
                   )}
                 </div>
               )}
 
               <form
                 onSubmit={handleAddGlossary}
-                className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs"
+                className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3.5 shadow-xs"
               >
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
                     aria-label={t.requirements.termVi}
                     value={termVi}
                     onChange={(e) => setTermVi(e.target.value)}
                     placeholder={t.requirements.termVi}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-900"
+                    className="rounded-lg border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
                   />
                   <input
                     type="text"
@@ -2007,7 +2007,7 @@ export function RequirementsPage() {
                     value={termEn}
                     onChange={(e) => setTermEn(e.target.value)}
                     placeholder={t.requirements.termEn}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-900"
+                    className="rounded-lg border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
                   />
                 </div>
                 <input
@@ -2016,28 +2016,28 @@ export function RequirementsPage() {
                   value={termDef}
                   onChange={(e) => setTermDef(e.target.value)}
                   placeholder={t.requirements.definition}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-900"
+                  className="w-full rounded-lg border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
                 />
                 <button
                   type="submit"
                   disabled={addingTerm}
-                  className="min-h-9 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                  className="min-h-9 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                 >
                   {addingTerm ? t.common.saving : t.requirements.addTerm}
                 </button>
               </form>
 
-              <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+              <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface">
                 {glossary.map((g) => (
                   <div key={g.id} className="p-3 text-[13px]">
-                    <div className="font-semibold text-indigo-700">
+                    <div className="font-semibold text-accent-ink">
                       {g.termVi}{' '}
                       <span className="text-slate-500" aria-hidden="true">
                         ↔
                       </span>{' '}
                       {g.termEn}
                     </div>
-                    {g.definition && <p className="mt-1 text-slate-600">{g.definition}</p>}
+                    {g.definition && <p className="mt-1 text-ink-muted">{g.definition}</p>}
                   </div>
                 ))}
               </div>
@@ -2060,17 +2060,17 @@ export function RequirementsPage() {
           <div
             ref={addModalRef}
             tabIndex={-1}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4 focus:outline-none"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl space-y-4 focus:outline-none"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 id="add-req-modal-title" className="text-base font-bold text-slate-900">
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h2 id="add-req-modal-title" className="text-base font-bold text-ink">
                 {t.requirements.addRequirement}
               </h2>
               <button
                 type="button"
                 aria-label={t.common.close}
                 onClick={() => setShowAddModal(false)}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2079,29 +2079,29 @@ export function RequirementsPage() {
             {addModalError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-soft p-3 text-xs text-danger-ink"
               >
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                 <div>
                   <div className="font-semibold">{addModalError.title}</div>
                   {addModalError.hint && (
-                    <div className="mt-0.5 text-rose-700">{addModalError.hint}</div>
+                    <div className="mt-0.5 text-danger-ink">{addModalError.hint}</div>
                   )}
                 </div>
               </div>
             )}
 
             <form onSubmit={handleCreateReq} className="space-y-3 text-[13px]">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="add-req-type" className="mb-1 block font-medium text-slate-700">
+                  <label htmlFor="add-req-type" className="mb-1 block font-medium text-ink">
                     {t.requirements.filterType}
                   </label>
                   <select
                     id="add-req-type"
                     value={newType}
                     onChange={(e) => setNewType(e.target.value as RequirementRecord['type'])}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-800"
+                    className="w-full rounded-lg border border-border-control bg-surface px-2.5 py-2 text-ink"
                   >
                     <option value="functional">{t.requirements.typeLabels.functional}</option>
                     <option value="non-functional">
@@ -2112,7 +2112,7 @@ export function RequirementsPage() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="add-req-ears" className="mb-1 block font-medium text-slate-700">
+                  <label htmlFor="add-req-ears" className="mb-1 block font-medium text-ink">
                     {t.requirements.filterEars}
                   </label>
                   <select
@@ -2121,7 +2121,7 @@ export function RequirementsPage() {
                     onChange={(e) =>
                       setNewEars(e.target.value as RequirementRecord['earsPattern'])
                     }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-800"
+                    className="w-full rounded-lg border border-border-control bg-surface px-2.5 py-2 text-ink"
                   >
                     <option value="ubiquitous">{t.requirements.earsLabels.ubiquitous}</option>
                     <option value="event-driven">
@@ -2139,7 +2139,7 @@ export function RequirementsPage() {
               <div>
                 <label
                   htmlFor="add-req-statement"
-                  className="mb-1 block font-medium text-slate-700"
+                  className="mb-1 block font-medium text-ink"
                 >
                   {t.requirements.normalizedStatement}
                 </label>
@@ -2150,14 +2150,14 @@ export function RequirementsPage() {
                   value={newStatement}
                   onChange={(e) => setNewStatement(e.target.value)}
                   placeholder={t.requirements.earsExamples[newEars]}
-                  className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-600"
+                  className="w-full rounded-xl border border-border-control bg-surface p-3 text-sm text-ink placeholder:text-ink-muted"
                 />
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs text-ink-muted">
                   {t.requirements.earsExamples[newEars]}
                 </p>
               </div>
               <div>
-                <label htmlFor="add-req-ac" className="mb-1 block font-medium text-slate-700">
+                <label htmlFor="add-req-ac" className="mb-1 block font-medium text-ink">
                   {t.requirements.acceptanceCriteria}
                 </label>
                 <textarea
@@ -2166,21 +2166,21 @@ export function RequirementsPage() {
                   value={newAcceptance}
                   onChange={(e) => setNewAcceptance(e.target.value)}
                   placeholder={t.requirements.acceptanceCriteria}
-                  className="w-full rounded-xl border border-slate-300 bg-white p-3 text-[13px] text-slate-900 placeholder:text-slate-600"
+                  className="w-full rounded-xl border border-border-control bg-surface p-3 text-[13px] text-ink placeholder:text-ink-muted"
                 />
               </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="min-h-9 rounded-lg border border-border-control bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="min-h-9 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                  className="min-h-9 rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                 >
                   {saving ? t.common.saving : t.common.create}
                 </button>
