@@ -129,6 +129,18 @@ export function formatApiError(err: unknown, locale: Language): { title: string;
             : 'Hint: Your session has expired or is invalid. Please sign in again.',
       };
     }
+    if (err.status >= 500) {
+      return {
+        title:
+          locale === 'vi'
+            ? `Không thể kết nối tới máy chủ API hoặc máy chủ gặp sự cố (HTTP ${err.status}).`
+            : `API server is unreachable or returned a server error (HTTP ${err.status}).`,
+        hint:
+          locale === 'vi'
+            ? 'Gợi ý: Kiểm tra dịch vụ backend (cổng 3001) và PostgreSQL đang chạy rồi nhấn Thử lại.'
+            : 'Hint: Verify the backend API (port 3001) and PostgreSQL are running, then click Retry.',
+      };
+    }
     return { title: msg };
   }
   if (isNetworkError(err)) {
