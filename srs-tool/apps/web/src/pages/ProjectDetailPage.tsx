@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -257,21 +257,25 @@ export function ProjectDetailPage() {
   );
   const workerBusy = activeRun?.status === 'queued' || activeRun?.status === 'running';
 
-  const filteredSegments = segments.filter((seg) => {
-    if (segFilter !== 'all' && seg.coverageStatus !== segFilter) return false;
-    if (segSearch.trim()) {
-      const q = segSearch.trim().toLowerCase();
-      const haystack = `${seg.text} ${seg.document_filename ?? ''}`.toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    return true;
-  });
+  const filteredSegments = useMemo(
+    () =>
+      segments.filter((seg) => {
+        if (segFilter !== 'all' && seg.coverageStatus !== segFilter) return false;
+        if (segSearch.trim()) {
+          const q = segSearch.trim().toLowerCase();
+          const haystack = `${seg.text} ${seg.document_filename ?? ''}`.toLowerCase();
+          if (!haystack.includes(q)) return false;
+        }
+        return true;
+      }),
+    [segments, segFilter, segSearch],
+  );
 
   const statusPillStyle = (status: SegmentRecord['coverageStatus']) => {
-    if (status === 'mapped') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-    if (status === 'not_requirement') return 'border-sky-200 bg-sky-50 text-sky-700';
-    if (status === 'unresolved') return 'border-amber-200 bg-amber-50 text-amber-800';
-    return 'border-rose-200 bg-rose-50 text-rose-700';
+    if (status === 'mapped') return 'border-success-border bg-success-soft text-success-ink';
+    if (status === 'not_requirement') return 'border-info-border bg-info-soft text-info-ink';
+    if (status === 'unresolved') return 'border-warning-border bg-warning-soft text-warning-ink';
+    return 'border-danger-border bg-danger-soft text-danger-ink';
   };
 
   const statusPillLabel = (status: SegmentRecord['coverageStatus']) => {
@@ -294,29 +298,31 @@ export function ProjectDetailPage() {
       ) : (
         <div className="space-y-6">
           {/* Step 1 Header */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl font-bold text-slate-900">{project?.name}</h1>
+                <h1 className="text-2xl font-bold tracking-tight text-ink text-balance">
+                  {project?.name || t.workflow.step1Title}
+                </h1>
                 {baselineLocked && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-ink">
                     <Lock className="h-3 w-3" />
                     {t.projectDetail.baselineBadge}
                   </span>
                 )}
               </div>
-              <p className="text-sm font-medium text-indigo-700">{t.workflow.step1Title}</p>
-              <p className="text-xs text-slate-600">{t.workflow.step1Desc}</p>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-slate-600">
+              <p className="text-sm font-medium text-accent-ink">{t.workflow.step1Title}</p>
+              <p className="text-xs text-ink-muted">{t.workflow.step1Desc}</p>
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-ink-muted">
                 {(project?.platforms || []).map((p) => (
                   <span
                     key={p}
-                    className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold uppercase text-indigo-700"
+                    className="rounded-md border border-accent-border bg-accent-soft px-2 py-0.5 text-xs font-semibold uppercase text-accent-ink"
                   >
                     {p}
                   </span>
                 ))}
-                <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs uppercase text-slate-700">
+                <span className="rounded-md border border-border-subtle bg-surface-subtle px-2 py-0.5 font-mono text-xs uppercase text-ink">
                   {project?.outputLanguage}
                 </span>
               </div>
@@ -325,12 +331,12 @@ export function ProjectDetailPage() {
             {docs.length > 0 && (
               <Link
                 to={`/projects/${id}/requirements`}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
+                className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
               >
                 <ListChecks className="h-4 w-4" />
                 <span>{t.workflow.goToStep2}</span>
                 {reqCount > 0 && (
-                  <span className="rounded-full bg-white/20 px-2 py-0.5 font-mono text-xs tabular-nums">
+                  <span className="rounded-full bg-indigo-800 px-2 py-0.5 font-mono text-xs tabular-nums">
                     {reqCount}
                   </span>
                 )}
@@ -343,7 +349,7 @@ export function ProjectDetailPage() {
             <div
               role="status"
               aria-live="polite"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] font-medium text-emerald-900"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success-border bg-success-soft px-4 py-3 text-[13px] font-medium text-emerald-900"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -351,7 +357,7 @@ export function ProjectDetailPage() {
               </div>
               <Link
                 to={`/projects/${id}/requirements`}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-success px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               >
                 <span>{t.workflow.goToStep2}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -362,19 +368,19 @@ export function ProjectDetailPage() {
           {error && (
             <div
               role="alert"
-              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-soft p-4 text-sm text-danger-ink"
             >
               <div className="flex items-start gap-2.5 min-w-0">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                 <div>
                   <div className="font-semibold">{error.title}</div>
-                  {error.hint && <div className="mt-1 text-[13px] text-rose-700">{error.hint}</div>}
+                  {error.hint && <div className="mt-1 text-[13px] text-danger-ink">{error.hint}</div>}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => void loadAll()}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-danger-border bg-surface px-3 py-1.5 text-xs font-semibold text-danger-ink hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               >
                 {t.common.retry}
               </button>
@@ -383,15 +389,15 @@ export function ProjectDetailPage() {
 
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Left Column: Document Upload / Paste */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 lg:col-span-7">
+            <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-4 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-lg font-bold text-ink">
                   {t.projectDetail.ingestionTitle}
                 </h2>
                 <div
                   role="tablist"
                   aria-label={t.projectDetail.ingestionTitle}
-                  className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs"
+                  className="flex rounded-lg border border-border-subtle bg-surface-subtle p-0.5 text-xs"
                 >
                   <button
                     ref={uploadTabRef}
@@ -413,10 +419,10 @@ export function ProjectDetailPage() {
                         pasteTabRef.current?.focus();
                       }
                     }}
-                    className={`rounded-md px-3 py-1 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    className={`min-h-10 sm:min-h-7 rounded-md px-3 py-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       ingestTab === 'upload'
-                        ? 'bg-white text-indigo-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-surface text-accent-ink shadow-xs'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
                     {t.projectDetail.tabUpload}
@@ -441,10 +447,10 @@ export function ProjectDetailPage() {
                         uploadTabRef.current?.focus();
                       }
                     }}
-                    className={`rounded-md px-3 py-1 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    className={`min-h-10 sm:min-h-7 rounded-md px-3 py-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       ingestTab === 'paste'
-                        ? 'bg-white text-indigo-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-surface text-accent-ink shadow-xs'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
                     {t.projectDetail.tabPaste}
@@ -454,14 +460,14 @@ export function ProjectDetailPage() {
 
               <form onSubmit={handleIngest} className="space-y-3.5">
                 <div className="flex items-center gap-3">
-                  <label htmlFor="doc-kind-select" className="text-xs font-medium text-slate-600">
+                  <label htmlFor="doc-kind-select" className="text-xs font-medium text-ink-muted">
                     {t.projectDetail.docKind}:
                   </label>
                   <select
                     id="doc-kind-select"
                     value={docKind}
                     onChange={(e) => setDocKind(e.target.value as typeof docKind)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="rounded-lg border border-border-control bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   >
                     <option value="auto">{t.projectDetail.kindAuto}</option>
                     <option value="srs">{t.projectDetail.kindSrs}</option>
@@ -501,14 +507,14 @@ export function ProjectDetailPage() {
                               validateAndQueueFiles(e.dataTransfer.files);
                             }
                           }}
-                          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition focus-within:ring-2 focus-within:ring-indigo-500 ${
+                          className={`flex min-w-0 w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed p-5 sm:p-8 text-center transition-colors focus-within:ring-2 focus-within:ring-indigo-500 ${
                             isDragging
-                              ? 'border-indigo-500 bg-indigo-50/70'
-                              : 'border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/40'
+                              ? 'border-indigo-500 bg-accent-soft/70'
+                              : 'border-border-control bg-canvas/70 hover:border-indigo-400 hover:bg-accent-soft/40'
                           }`}
                         >
-                          <UploadCloud className="mb-2 h-9 w-9 text-indigo-600" />
-                          <span className="text-xs font-medium text-slate-700">
+                          <UploadCloud className="mb-2 h-9 w-9 text-accent" />
+                          <span className="max-w-full break-words text-xs font-medium text-ink">
                             {isDragging
                               ? t.projectDetail.dropActiveHint
                               : selectedFiles.length > 0
@@ -516,6 +522,8 @@ export function ProjectDetailPage() {
                                 : t.projectDetail.dropzoneHint}
                           </span>
                           <input
+                            id="project-file-upload"
+                            name="files"
                             type="file"
                             multiple
                             accept=".pdf,.docx,.md,.txt,.eml,.markdown"
@@ -528,18 +536,18 @@ export function ProjectDetailPage() {
                         </label>
 
                         {selectedFiles.length > 0 && (
-                          <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/60">
+                          <ul className="divide-y divide-border-subtle border-y border-border-subtle bg-canvas/50">
                             {selectedFiles.map((file, idx) => (
                               <li
                                 key={`${file.name}-${file.size}-${idx}`}
                                 className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]"
                               >
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
-                                  <span className="truncate font-medium text-slate-800">
+                                  <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
+                                  <span className="truncate font-medium text-ink">
                                     {file.name}
                                   </span>
-                                  <span className="shrink-0 font-mono text-xs text-slate-600 tabular-nums">
+                                  <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums">
                                     {file.size >= 1024 * 1024
                                       ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
                                       : `${Math.max(1, Math.round(file.size / 1024))} KB`}
@@ -551,7 +559,7 @@ export function ProjectDetailPage() {
                                   onClick={() =>
                                     setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))
                                   }
-                                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-slate-600 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-ink-muted hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                 >
                                   <X className="h-4 w-4" />
                                 </button>
@@ -563,14 +571,18 @@ export function ProjectDetailPage() {
                     ) : (
                     <div className="space-y-2.5">
                       <input
+                        id="paste-filename"
+                        name="pasteFilename"
                         type="text"
                         aria-label={t.projectDetail.pasteFilename}
                         value={pasteFilename}
                         onChange={(e) => setPasteFilename(e.target.value)}
                         placeholder={t.projectDetail.pasteFilename}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-border-control bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
                       <textarea
+                        id="paste-text"
+                        name="pasteText"
                         rows={6}
                         aria-label={t.projectDetail.pastePlaceholder}
                         value={pasteText}
@@ -582,9 +594,9 @@ export function ProjectDetailPage() {
                           }
                         }}
                         placeholder={t.projectDetail.pastePlaceholder}
-                        className="w-full rounded-xl border border-slate-300 bg-white p-3 text-[13px] text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-border-control bg-surface p-3 text-[13px] text-ink placeholder:text-ink-muted focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
-                      <p className="text-xs text-slate-600">{t.projectDetail.pasteShortcutHint}</p>
+                      <p className="text-xs text-ink-muted">{t.projectDetail.pasteShortcutHint}</p>
                     </div>
                   )}
                 </div>
@@ -596,13 +608,13 @@ export function ProjectDetailPage() {
                       ingesting ||
                       (ingestTab === 'upload' ? selectedFiles.length === 0 : !pasteText.trim())
                     }
-                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                   >
                     <UploadCloud className="h-4 w-4" />
                     {ingesting ? t.projectDetail.ingesting : t.projectDetail.ingestBtn}
                   </button>
 
-                  <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
                     <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
                     {workerBusy || ingesting
                       ? t.workflow.workerAutoRunning
@@ -611,23 +623,23 @@ export function ProjectDetailPage() {
                 </div>
               </form>
 
-              <div className="border-t border-slate-200 pt-4">
-                <div className="mb-2.5 text-xs font-semibold text-slate-800">
+              <div className="border-t border-border-subtle pt-4">
+                <div className="mb-2.5 text-xs font-semibold text-ink">
                   {t.projectDetail.uploadedDocs} ({docs.length})
                 </div>
                 {docs.length === 0 ? (
-                  <p className="text-[13px] text-slate-600">{t.projectDetail.noDocs}</p>
+                  <p className="text-[13px] text-ink-muted text-pretty">{t.projectDetail.noDocs}</p>
                 ) : (
-                  <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+                  <div className="divide-y divide-border-subtle">
                     {docs.map((d) => (
                       <div
                         key={d.id}
                         className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13px]"
                       >
                         <div className="flex min-w-0 items-center gap-2">
-                          <FileText className="h-4 w-4 shrink-0 text-indigo-600" />
-                          <span className="truncate font-medium text-slate-900">{d.filename}</span>
-                          <span className="rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-700 shrink-0">
+                          <FileText className="h-4 w-4 shrink-0 text-accent" />
+                          <span className="truncate font-medium text-ink">{d.filename}</span>
+                          <span className="rounded bg-surface-subtle border border-border-subtle px-1.5 py-0.5 text-xs font-medium text-ink shrink-0">
                             {docKindLabel(d.kind)}
                           </span>
                         </div>
@@ -639,7 +651,7 @@ export function ProjectDetailPage() {
                           }}
                           aria-label={`${t.common.delete}: ${d.filename}`}
                           title={t.common.delete}
-                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -651,15 +663,16 @@ export function ProjectDetailPage() {
             </section>
 
             {/* Right Column: Background Worker Status & Coverage Summary */}
-            <div className="space-y-6 lg:col-span-5">
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+            <div className="min-w-0 space-y-6 lg:col-span-5">
+              <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-bold text-slate-900">
+                  <h2 className="text-lg font-bold text-ink">
                     {t.projectDetail.pipelineTitle}
                   </h2>
                   <HelpPopover
                     label={t.projectDetail.helpBtn}
                     title={t.projectDetail.helpTitle}
+                    showLabel
                     items={[
                       {
                         term: t.projectDetail.helpS1S8Term,
@@ -697,7 +710,7 @@ export function ProjectDetailPage() {
                 />
               </section>
 
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+              <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-3">
                 <CoverageBar
                   coverage={coverage}
                   activeFilter={segFilter}
@@ -706,16 +719,16 @@ export function ProjectDetailPage() {
                     setShowLedger(true);
                   }}
                 />
-                <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-600">
+                <div className="flex items-center justify-between border-t border-border-subtle pt-3 text-xs text-ink-muted">
                   <span>
                     {t.nav.requirements}:{' '}
-                    <strong className="font-mono text-slate-900 tabular-nums">{reqCount}</strong>
+                    <strong className="font-mono text-ink tabular-nums">{reqCount}</strong>
                   </span>
                   <button
                     type="button"
                     aria-expanded={showLedger}
                     onClick={() => setShowLedger((s) => !s)}
-                    className="inline-flex items-center gap-1 font-semibold text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                    className="inline-flex min-h-6 py-1 items-center gap-1 font-semibold text-accent-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                   >
                     <span>{showLedger ? t.projectDetail.hideLedger : t.projectDetail.showLedger}</span>
                     {showLedger ? (
@@ -731,34 +744,36 @@ export function ProjectDetailPage() {
 
           {/* Lossless Source Segments Coverage Ledger */}
           {showLedger && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+            <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">
+                  <h2 className="text-lg font-bold text-ink text-balance">
                     {t.projectDetail.segmentsTitle} ({filteredSegments.length}/{segments.length})
                   </h2>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative">
+                  <div className="relative w-full sm:w-72">
                     <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
                     <input
+                      id="ledger-search"
+                      name="ledgerSearch"
                       type="text"
                       aria-label={t.projectDetail.ledgerSearchPlaceholder}
                       value={segSearch}
                       onChange={(e) => setSegSearch(e.target.value)}
                       placeholder={t.projectDetail.ledgerSearchPlaceholder}
-                      className="rounded-lg border border-slate-300 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-500 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      className="w-full rounded-lg border border-border-control bg-canvas py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                     />
                   </div>
                   {segFilter !== 'all' && (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-accent-border bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-ink">
                       <span>{statusPillLabel(segFilter)}</span>
                       <button
                         type="button"
                         aria-label={t.common.reset}
                         onClick={() => setSegFilter('all')}
-                        className="rounded p-0.5 text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-full text-accent-ink hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -768,24 +783,28 @@ export function ProjectDetailPage() {
               </div>
 
               {filteredSegments.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center text-xs text-slate-600">
+                <div className="rounded-xl bg-canvas/80 px-4 py-6 text-center text-xs text-ink-muted text-pretty">
                   {t.projectDetail.noSegments}
                 </div>
               ) : (
-                <div className="max-h-96 overflow-y-auto divide-y divide-slate-200 rounded-xl border border-slate-200">
+                <div
+                  className={`divide-y divide-border-subtle border-t border-border-subtle ${
+                    filteredSegments.length > 15 ? 'max-h-96 overflow-y-auto' : ''
+                  }`}
+                >
                   {filteredSegments.map((seg) => (
-                    <div key={seg.id} className="p-3.5 text-xs space-y-2 hover:bg-slate-50/60">
+                    <div key={seg.id} className="p-3.5 text-xs space-y-2 hover:bg-canvas/60">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-semibold text-slate-700 tabular-nums">
-                            #{seg.ordinal}
+                          <span className="font-mono font-semibold text-ink tabular-nums">
+                            #{seg.ordinal + 1}
                           </span>
                           {seg.document_filename && (
-                            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+                            <span className="rounded bg-surface-subtle px-2 py-0.5 text-xs text-ink">
                               {seg.document_filename}
                             </span>
                           )}
-                          <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-xs uppercase text-slate-600">
+                          <span className="rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-xs uppercase text-ink-muted">
                             {seg.language}
                           </span>
                         </div>
@@ -798,16 +817,16 @@ export function ProjectDetailPage() {
                         </span>
                       </div>
 
-                      <p className="text-sm leading-relaxed text-slate-800">{seg.text}</p>
+                      <p className="text-sm leading-relaxed text-ink">{seg.text}</p>
 
                       {seg.linked_requirements && seg.linked_requirements.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          <span className="text-slate-600">{t.projectDetail.linkedReqs}:</span>
+                          <span className="text-ink-muted">{t.projectDetail.linkedReqs}:</span>
                           {seg.linked_requirements.map((lr) => (
                             <Link
                               key={lr.id}
                               to={`/projects/${id}/requirements?selected=${lr.id}`}
-                              className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                              className="inline-flex min-h-6 items-center gap-1 rounded-md border border-accent-border bg-accent-soft px-2 py-0.5 font-mono text-xs font-semibold text-accent-ink hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                             >
                               {lr.code}
                             </Link>
@@ -826,7 +845,11 @@ export function ProjectDetailPage() {
       <ConfirmDialog
         open={pendingDeleteDocId !== null}
         title={t.projectDetail.confirmDeleteDocTitle}
-        message={t.projectDetail.confirmDeleteDocMsg}
+        message={
+          baselineLocked
+            ? t.projectDetail.confirmDeleteDocLockedMsg
+            : t.projectDetail.confirmDeleteDocMsg
+        }
         confirmLabel={t.common.delete}
         tone="danger"
         busy={deletingDoc}
