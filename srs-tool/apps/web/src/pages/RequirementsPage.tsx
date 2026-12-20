@@ -55,7 +55,7 @@ function HighlightedQuote({ text, quote }: { text: string; quote?: string | null
   return (
     <span>
       {before}
-      <mark className="rounded bg-amber-100 px-1 text-amber-900 font-medium">{quote}</mark>
+      <mark className="rounded bg-amber-100 px-1 text-warning-ink font-medium">{quote}</mark>
       {after}
     </span>
   );
@@ -70,12 +70,12 @@ function EarsHighlightedStatement({ text }: { text: string }) {
   if (!text.trim()) return null;
   const parts = text.split(EARS_KEYWORDS_SPLIT_RE);
   return (
-    <p className="text-sm leading-relaxed text-slate-800">
+    <p className="text-sm leading-relaxed text-ink">
       {parts.map((part, i) =>
         EARS_KEYWORDS_MATCH_RE.test(part) ? (
           <span
             key={i}
-            className="mx-0.5 inline-block rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-indigo-800 border border-indigo-200"
+            className="mx-0.5 inline-block rounded bg-accent-soft px-1.5 py-0.5 font-mono text-xs font-semibold text-accent-ink border border-accent-border"
           >
             {part}
           </span>
@@ -826,7 +826,7 @@ export function RequirementsPage() {
                 setSuggestionsError(null);
                 setShowSuggestions(true);
               }}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-accent-border bg-accent-soft px-3 py-2 text-xs font-semibold text-accent-ink hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <Lightbulb className="h-3.5 w-3.5" />
               <span>{t.requirements.suggestionsDrawerBtn}</span>
@@ -843,8 +843,8 @@ export function RequirementsPage() {
                 onClick={() => setShowInbox(true)}
                 className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 ${
                   pendingQuestionsCount > 0
-                    ? 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 focus-visible:ring-amber-500'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-indigo-500'
+                    ? 'border-warning-border bg-warning-soft text-warning-ink hover:bg-amber-100 focus-visible:ring-amber-500'
+                    : 'border-border-subtle bg-surface text-ink hover:bg-canvas focus-visible:ring-indigo-500'
                 }`}
               >
                 <HelpCircle className="h-3.5 w-3.5" />
@@ -863,9 +863,9 @@ export function RequirementsPage() {
                 setGlossaryError(null);
                 setShowGlossary(true);
               }}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <BookOpen className="h-3.5 w-3.5 text-indigo-600" />
+              <BookOpen className="h-3.5 w-3.5 text-accent" />
               {t.requirements.glossaryBtn} ({glossary.length})
             </button>
 
@@ -876,7 +876,7 @@ export function RequirementsPage() {
                 setGateError(null);
                 setShowGateModal(true);
               }}
-              className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+              className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-success px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" />
               <span>{t.workflow.confirmAndDesign}</span>
@@ -887,16 +887,16 @@ export function RequirementsPage() {
 
         {/* Baseline Readiness Strip */}
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-slate-600">
+          <div className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 shadow-xs space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-ink-muted">
               <span className="font-medium">{t.requirements.readinessApproved}</span>
-              <span className="font-mono font-bold text-slate-900 tabular-nums">
+              <span className="font-mono font-bold text-ink tabular-nums">
                 {approvedReqCount}/{totalReqCount}
               </span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full bg-emerald-600 transition-all"
+                className="h-full bg-emerald-600 transition-[width] motion-reduce:transition-none"
                 style={{ width: `${approvedPct}%` }}
               />
             </div>
@@ -905,10 +905,10 @@ export function RequirementsPage() {
           <button
             type="button"
             onClick={() => setShowInbox(true)}
-            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs shadow-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               pendingQuestionsCount > 0
-                ? 'border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-100/70'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-warning-border bg-warning-soft/70 text-warning-ink hover:bg-amber-100/70'
+                : 'border-border-subtle bg-surface text-ink hover:bg-canvas'
             }`}
           >
             <span className="font-medium">{t.requirements.gateQuestionsLabel}</span>
@@ -921,10 +921,10 @@ export function RequirementsPage() {
               setOriginFilter((prev) => (prev === 'inferred' ? '' : 'inferred'));
               setShowMoreFilters(true);
             }}
-            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs shadow-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               unconfirmedInferredCount > 0
-                ? 'border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-100/70'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-warning-border bg-warning-soft/70 text-warning-ink hover:bg-amber-100/70'
+                : 'border-border-subtle bg-surface text-ink hover:bg-canvas'
             }`}
           >
             <span className="font-medium">{t.requirements.gateInferredLabel}</span>
@@ -935,10 +935,10 @@ export function RequirementsPage() {
 
           <Link
             to={`/projects/${projectId}`}
-            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs shadow-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               coverageGaps > 0
-                ? 'border-rose-200 bg-rose-50/70 text-rose-900 hover:bg-rose-100/70'
-                : 'border-emerald-200 bg-emerald-50/60 text-emerald-900 hover:bg-emerald-100/60'
+                ? 'border-danger-border bg-danger-soft/70 text-rose-900 hover:bg-rose-100/70'
+                : 'border-success-border bg-success-soft/60 text-emerald-900 hover:bg-emerald-100/60'
             }`}
           >
             <span className="font-medium">{t.requirements.gateCoverageLabel}</span>
@@ -947,10 +947,10 @@ export function RequirementsPage() {
         </div>
 
         {/* Focused Search & Collapsible Filters */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-2.5">
+        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[200px]">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-600" />
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted" />
               <input
                 type="text"
                 aria-label={t.common.search}
@@ -964,7 +964,7 @@ export function RequirementsPage() {
             <div
               role="group"
               aria-label={t.requirements.filterStatus}
-              className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs"
+              className="inline-flex rounded-xl border border-border-subtle bg-surface-subtle p-0.5 text-xs"
             >
               {(
                 [
@@ -978,10 +978,10 @@ export function RequirementsPage() {
                   type="button"
                   aria-pressed={quickView === mode.id}
                   onClick={() => setQuickView(mode.id)}
-                  className={`min-h-8 rounded-lg px-2.5 py-1 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  className={`min-h-10 sm:min-h-8 rounded-lg px-2.5 py-1 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     quickView === mode.id
-                      ? 'bg-white text-indigo-700 shadow-xs'
-                      : 'text-slate-700 hover:text-slate-900'
+                      ? 'bg-surface text-accent-ink shadow-xs'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   {mode.label}
@@ -995,8 +995,8 @@ export function RequirementsPage() {
               onClick={() => setShowMoreFilters((s) => !s)}
               className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                 showMoreFilters || activeAdvancedFilterCount > 0
-                  ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-indigo-300 bg-accent-soft text-accent-ink'
+                  : 'border-border-control bg-surface text-ink hover:bg-canvas'
               }`}
             >
               <Filter className="h-3.5 w-3.5" />
@@ -1012,7 +1012,7 @@ export function RequirementsPage() {
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-3.5 w-3.5" />
                 <span>{t.common.clearFilters}</span>
@@ -1021,12 +1021,12 @@ export function RequirementsPage() {
           </div>
 
           {showMoreFilters && (
-            <div className="grid gap-2 border-t border-slate-100 pt-2.5 sm:grid-cols-3">
+            <div className="grid gap-2 border-t border-border-subtle pt-2.5 sm:grid-cols-3">
               <select
                 aria-label={t.requirements.filterType}
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-800"
+                className="rounded-xl border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
               >
                 <option value="">
                   {t.requirements.filterType}: {t.common.all}
@@ -1043,7 +1043,7 @@ export function RequirementsPage() {
                 aria-label={t.requirements.filterOrigin}
                 value={originFilter}
                 onChange={(e) => setOriginFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-800"
+                className="rounded-xl border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
               >
                 <option value="">
                   {t.requirements.filterOrigin}: {t.common.all}
@@ -1057,7 +1057,7 @@ export function RequirementsPage() {
                 aria-label={t.requirements.filterStatus}
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-800"
+                className="rounded-xl border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
               >
                 <option value="">
                   {t.requirements.filterStatus}: {t.common.all}
@@ -1076,7 +1076,7 @@ export function RequirementsPage() {
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-900"
+            className="flex items-center gap-2 rounded-xl border border-success-border bg-success-soft px-4 py-2.5 text-[13px] font-medium text-emerald-900"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
             <span>{notice}</span>
@@ -1086,19 +1086,19 @@ export function RequirementsPage() {
         {error && (
           <div
             role="alert"
-            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-[13px] text-danger-ink"
           >
             <div className="flex items-start gap-2 min-w-0">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
               <div>
                 <div className="font-semibold">{error.title}</div>
-                {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+                {error.hint && <div className="mt-0.5 text-danger-ink">{error.hint}</div>}
               </div>
             </div>
             <button
               type="button"
               onClick={() => void loadList(true)}
-              className="inline-flex min-h-9 items-center rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              className="inline-flex min-h-9 items-center rounded-lg border border-danger-border bg-surface px-3 py-1 text-xs font-semibold text-danger-ink hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
               {t.common.retry}
             </button>
@@ -1113,9 +1113,9 @@ export function RequirementsPage() {
             {/* Master List (5 cols) */}
             <div className="min-w-0 space-y-2.5 lg:col-span-5">
               <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
-                <span className="font-semibold text-slate-700 tabular-nums">
+                <h2 className="text-lg font-bold text-ink tabular-nums">
                   {t.nav.requirements} ({visibleItems.length})
-                </span>
+                </h2>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -1123,7 +1123,7 @@ export function RequirementsPage() {
                       setAddModalError(null);
                       setShowAddModal(true);
                     }}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     {t.requirements.addRequirement}
@@ -1138,7 +1138,7 @@ export function RequirementsPage() {
                             : new Set(visibleItems.map((i) => i.id)),
                         )
                       }
-                      className="min-h-8 px-1.5 text-xs font-medium text-indigo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                      className="min-h-8 px-1.5 text-xs font-medium text-accent-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                     >
                       {selectedIds.size === visibleItems.length
                         ? t.requirements.clearSelection
@@ -1149,7 +1149,7 @@ export function RequirementsPage() {
               </div>
 
               {selectedIds.size > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-border bg-accent-soft px-3 py-2 text-xs">
                   <span className="font-semibold text-indigo-900 tabular-nums">
                     {selectedIds.size} {t.requirements.bulkSelectedCount}
                   </span>
@@ -1158,7 +1158,7 @@ export function RequirementsPage() {
                       type="button"
                       disabled={bulkBusy}
                       onClick={handleBulkApprove}
-                      className="min-h-8 rounded-lg bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                      className="min-h-8 rounded-lg bg-success px-2.5 py-1 font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
                     >
                       {t.requirements.bulkApprove}
                     </button>
@@ -1167,7 +1167,7 @@ export function RequirementsPage() {
                         type="button"
                         disabled={bulkBusy}
                         onClick={() => setShowBulkInferredConfirm(true)}
-                        className="min-h-8 rounded-lg bg-amber-700 px-2.5 py-1 font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
+                        className="min-h-8 rounded-lg bg-warning px-2.5 py-1 font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
                       >
                         {t.requirements.bulkConfirmInferredBtn} ({selectedInferredIds.length})
                       </button>
@@ -1176,7 +1176,7 @@ export function RequirementsPage() {
                       type="button"
                       disabled={bulkBusy}
                       onClick={() => setShowBulkRejectConfirm(true)}
-                      className="min-h-8 rounded-lg border border-rose-200 bg-white px-2.5 py-1 font-medium text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
+                      className="min-h-8 rounded-lg border border-danger-border bg-surface px-2.5 py-1 font-medium text-danger-ink hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
                     >
                       {t.requirements.bulkReject}
                     </button>
@@ -1186,8 +1186,8 @@ export function RequirementsPage() {
 
               <div className="max-h-[72vh] space-y-2 overflow-y-auto pr-1">
                 {visibleItems.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center space-y-3">
-                    <p className="text-[13px] text-slate-600">
+                  <div className="rounded-2xl border border-dashed border-border-control bg-surface p-8 text-center space-y-3">
+                    <p className="text-[13px] text-ink-muted">
                       {hasAnyActiveFilter
                         ? t.requirements.emptyFilteredTitle
                         : t.requirements.emptyProjectCta}
@@ -1197,7 +1197,7 @@ export function RequirementsPage() {
                         <button
                           type="button"
                           onClick={clearAllFilters}
-                          className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          className="min-h-9 rounded-lg border border-border-control bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                         >
                           {t.common.clearFilters}
                         </button>
@@ -1205,7 +1205,7 @@ export function RequirementsPage() {
                         <>
                           <Link
                             to={`/projects/${projectId}`}
-                            className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            className="inline-flex min-h-9 items-center rounded-lg border border-border-control bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                           >
                             {t.requirements.gateGoStep1}
                           </Link>
@@ -1215,7 +1215,7 @@ export function RequirementsPage() {
                               setAddModalError(null);
                               setShowAddModal(true);
                             }}
-                            className="inline-flex min-h-9 items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            className="inline-flex min-h-9 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                           >
                             {t.requirements.addRequirement}
                           </button>
@@ -1286,7 +1286,7 @@ export function RequirementsPage() {
             {/* EARS Specification Sheet Detail (7 cols) */}
             <div className="min-w-0 lg:col-span-7">
               {!selected ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-[13px] text-slate-600 shadow-xs">
+                <div className="rounded-2xl border border-border-subtle bg-surface p-10 text-center text-[13px] text-ink-muted shadow-xs">
                   {t.requirements.selectPrompt}
                 </div>
               ) : (
@@ -1294,22 +1294,22 @@ export function RequirementsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3.5">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-base font-bold text-slate-900">
+                        <h2 className="font-mono text-lg font-bold text-ink">
                           {selected.code}
-                        </span>
+                        </h2>
                         <OriginBadge origin={selected.origin} />
                         <StatusBadge status={selected.status} />
                         {isDirty && (
-                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                          <span className="rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-ink">
                             {t.requirements.unsavedChanges}
                           </span>
                         )}
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <TierBadge tier={selected.resolvedBy} />
-                        <span className="text-xs text-slate-600 tabular-nums">
+                        <span className="text-xs text-ink-muted tabular-nums">
                           {t.requirements.qualityScore}:{' '}
-                          <strong className="text-slate-900">{selected.qualityScore ?? 0}/100</strong>
+                          <strong className="text-ink">{selected.qualityScore ?? 0}/100</strong>
                         </span>
                       </div>
                     </div>
@@ -1317,7 +1317,7 @@ export function RequirementsPage() {
                     <button
                       type="button"
                       onClick={() => setShowDiff(true)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       <History className="h-3.5 w-3.5" />
                       {t.requirements.historyDiffBtn}
@@ -1327,7 +1327,7 @@ export function RequirementsPage() {
                   {selected.origin === 'inferred' &&
                     selected.status !== 'approved' &&
                     selected.status !== 'baseline' && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-[13px] text-amber-900">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-soft p-3.5 text-[13px] text-warning-ink">
                         <div className="flex items-start gap-2 min-w-0 flex-1">
                           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                           <span>{t.requirements.inferredWarning}</span>
@@ -1336,7 +1336,7 @@ export function RequirementsPage() {
                           type="button"
                           disabled={saving}
                           onClick={() => handleStatusAction('approved', true)}
-                          className="min-h-9 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
+                          className="min-h-9 rounded-lg bg-warning px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
                         >
                           {t.requirements.confirmInferredBtn}
                         </button>
@@ -1354,7 +1354,7 @@ export function RequirementsPage() {
 
                     <label
                       htmlFor="req-statement-editor"
-                      className="block text-[13px] font-semibold text-slate-800"
+                      className="block text-[13px] font-semibold text-ink"
                     >
                       {t.requirements.normalizedStatement}
                     </label>
@@ -1363,7 +1363,7 @@ export function RequirementsPage() {
                       rows={4}
                       value={editStatement}
                       onChange={(e) => setEditStatement(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      className="w-full rounded-xl border border-border-control bg-surface p-3 text-sm leading-relaxed text-ink focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                     />
                     {selected.statementOriginal && (
                       <div className="rounded-lg bg-slate-50 p-3 text-[13px] text-slate-700 border border-slate-200 space-y-1.5">
@@ -1403,7 +1403,7 @@ export function RequirementsPage() {
 
                   {/* Source Traceability */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-800">
+                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-success-ink">
                       <FileText className="h-3.5 w-3.5" />
                       {t.requirements.sourceSegments}
                     </div>
@@ -1412,7 +1412,7 @@ export function RequirementsPage() {
                         {selected.sources.map((src, i) => (
                           <div
                             key={`${src.segmentId}-${i}`}
-                            className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[13px] leading-relaxed text-slate-700"
+                            className="rounded-lg bg-surface-subtle/80 px-3.5 py-2.5 text-[13px] leading-relaxed text-ink"
                           >
                             {src.segment?.text ? (
                               <HighlightedQuote text={src.segment.text} quote={src.quote} />
@@ -1423,7 +1423,7 @@ export function RequirementsPage() {
                         ))}
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3 text-[13px] text-slate-600">
+                      <div className="rounded-lg bg-surface-subtle/70 p-3 text-[13px] text-ink-muted">
                         {t.requirements.noSources}
                       </div>
                     )}
@@ -1433,7 +1433,7 @@ export function RequirementsPage() {
                     <div>
                       <label
                         htmlFor="req-ears-select"
-                        className="mb-1 block text-[13px] font-medium text-slate-700"
+                        className="mb-1 block text-[13px] font-medium text-ink"
                       >
                         {t.requirements.filterEars}
                       </label>
@@ -1443,7 +1443,7 @@ export function RequirementsPage() {
                         onChange={(e) =>
                           setEditEars(e.target.value as RequirementRecord['earsPattern'])
                         }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-800"
+                        className="w-full rounded-lg border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
                       >
                         <option value="ubiquitous">{t.requirements.earsLabels.ubiquitous}</option>
                         <option value="event-driven">
@@ -1460,7 +1460,7 @@ export function RequirementsPage() {
                     <div>
                       <label
                         htmlFor="req-priority-select"
-                        className="mb-1 block text-[13px] font-medium text-slate-700"
+                        className="mb-1 block text-[13px] font-medium text-ink"
                       >
                         {t.requirements.priority}
                       </label>
@@ -1470,7 +1470,7 @@ export function RequirementsPage() {
                         onChange={(e) =>
                           setEditPriority(e.target.value as RequirementRecord['priority'])
                         }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-800"
+                        className="w-full rounded-lg border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
                       >
                         <option value="must">{t.requirements.priorityLabels.must}</option>
                         <option value="should">{t.requirements.priorityLabels.should}</option>
@@ -1481,7 +1481,7 @@ export function RequirementsPage() {
                     <div>
                       <label
                         htmlFor="req-verification-select"
-                        className="mb-1 block text-[13px] font-medium text-slate-700"
+                        className="mb-1 block text-[13px] font-medium text-ink"
                       >
                         {t.requirements.verificationMethodLabel}
                       </label>
@@ -1493,7 +1493,7 @@ export function RequirementsPage() {
                             e.target.value as RequirementRecord['verificationMethod'],
                           )
                         }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[13px] text-slate-800"
+                        className="w-full rounded-lg border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
                       >
                         <option value="test">{t.requirements.verificationMethods.test}</option>
                         <option value="analysis">
@@ -1510,7 +1510,7 @@ export function RequirementsPage() {
                     <div>
                       <label
                         htmlFor="req-metric-input"
-                        className="mb-1 block text-[13px] font-medium text-slate-700"
+                        className="mb-1 block text-[13px] font-medium text-ink"
                       >
                         {t.requirements.metricLabel}
                       </label>
@@ -1520,7 +1520,7 @@ export function RequirementsPage() {
                         value={editMetricText}
                         onChange={(e) => setEditMetricText(e.target.value)}
                         placeholder={t.requirements.metricPlaceholder}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-lg border border-border-control bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
                     </div>
                   </div>
@@ -1529,7 +1529,7 @@ export function RequirementsPage() {
                     <div>
                       <label
                         htmlFor="req-ac-editor"
-                        className="mb-1 block text-[13px] font-medium text-slate-700"
+                        className="mb-1 block text-[13px] font-medium text-ink"
                       >
                         {t.requirements.acceptanceCriteria}
                       </label>
@@ -1538,13 +1538,13 @@ export function RequirementsPage() {
                         rows={3}
                         value={editAcceptance}
                         onChange={(e) => setEditAcceptance(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-[13px] text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-border-control bg-surface p-2.5 text-[13px] text-ink focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="req-rationale-editor"
-                        className="mb-1 block text-[13px] font-medium text-slate-700"
+                        className="mb-1 block text-[13px] font-medium text-ink"
                       >
                         {t.requirements.rationale}
                       </label>
@@ -1553,17 +1553,17 @@ export function RequirementsPage() {
                         rows={3}
                         value={editRationale}
                         onChange={(e) => setEditRationale(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-[13px] text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-full rounded-xl border border-border-control bg-surface p-2.5 text-[13px] text-ink focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
                     </div>
                   </div>
 
                   {selected.issues && selected.issues.length > 0 && (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px]">
-                      <div className="mb-1 font-semibold text-amber-900">
+                    <div className="rounded-xl border border-warning-border bg-warning-soft p-3 text-[13px]">
+                      <div className="mb-1 font-semibold text-warning-ink">
                         {t.requirements.incoseIssues}
                       </div>
-                      <ul className="list-disc space-y-0.5 pl-4 text-amber-900">
+                      <ul className="list-disc space-y-0.5 pl-4 text-warning-ink">
                         {selected.issues.map((iss, idx) => (
                           <li key={`${iss}-${idx}`}>{iss}</li>
                         ))}
@@ -1579,7 +1579,7 @@ export function RequirementsPage() {
                         onClick={() =>
                           handleStatusAction('approved', selected.origin === 'inferred')
                         }
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                        className="inline-flex min-h-10 sm:min-h-9 items-center gap-1 rounded-lg bg-success px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success disabled:opacity-50"
                       >
                         <Check className="h-3.5 w-3.5" />
                         {t.requirements.approveBtn}
@@ -1628,25 +1628,25 @@ export function RequirementsPage() {
           <div
             ref={suggestionsDrawerRef}
             tabIndex={-1}
-            className="flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-2xl focus:outline-none"
+            className="flex h-full w-full max-w-xl flex-col border-l border-border-subtle bg-surface shadow-2xl focus:outline-none"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
                   <Lightbulb className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 id="suggestions-drawer-title" className="text-base font-bold text-slate-900">
+                  <h2 id="suggestions-drawer-title" className="text-base font-bold text-ink">
                     {t.workflow.suggestionsTitle} ({openSuggestions.length})
                   </h2>
-                  <p className="text-xs text-slate-600">{t.workflow.suggestionsSubtitle}</p>
+                  <p className="text-xs text-ink-muted">{t.workflow.suggestionsSubtitle}</p>
                 </div>
               </div>
               <button
                 type="button"
                 aria-label={t.common.close}
                 onClick={() => setShowSuggestions(false)}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <X className="h-4 w-4" />
               </button>
