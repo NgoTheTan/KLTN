@@ -219,6 +219,9 @@ export function RequirementsPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showGateModal, setShowGateModal] = useState(false);
   const [pendingSwitchId, setPendingSwitchId] = useState<string | null>(null);
+  const [pendingBaselineMutation, setPendingBaselineMutation] = useState<
+    null | { kind: 'save' } | { kind: 'reject' }
+  >(null);
   const suggestionsDrawerRef = useDialogFocusTrap(showSuggestions);
   const gateModalRef = useDialogFocusTrap(showGateModal);
   const glossaryDrawerRef = useDialogFocusTrap(showGlossary);
@@ -459,22 +462,36 @@ export function RequirementsPage() {
     setQuickView('all');
   };
 
+  const buildEditPayload = useCallback(() => {
+    if (!selected) return {};
+    const nextMetric = buildMetricPayload(editMetricText, selected.metric);
+    return {
+      statement: editStatement,
+      acceptance_criteria: editAcceptance || undefined,
+      rationale: editRationale || undefined,
+      priority: editPriority,
+      ears_pattern: editEars,
+      verification_method: editVerificationMethod,
+      ...(nextMetric ? { metric: nextMetric } : {}),
+    };
+  }, [
+    selected,
+    editStatement,
+    editAcceptance,
+    editRationale,
+    editPriority,
+    editEars,
+    editVerificationMethod,
+    editMetricText,
+  ]);
+
   const handleSave = useCallback(async () => {
     if (!projectId || !selected || saving) return;
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
-      const nextMetric = buildMetricPayload(editMetricText, selected.metric);
-      const updated = await api.requirements.update(projectId, selected.id, {
-        statement: editStatement,
-        acceptance_criteria: editAcceptance || undefined,
-        rationale: editRationale || undefined,
-        priority: editPriority,
-        ears_pattern: editEars,
-        verification_method: editVerificationMethod,
-        ...(nextMetric ? { metric: nextMetric } : {}),
-      });
+      const updated = await api.requirements.update(projectId, selected.id, buildEditPayload());
       applyDetailFields(updated);
       setNotice(t.common.savedNotice);
       await loadList(true);
@@ -483,20 +500,7 @@ export function RequirementsPage() {
     } finally {
       setSaving(false);
     }
-  }, [
-    projectId,
-    selected,
-    saving,
-    editStatement,
-    editAcceptance,
-    editRationale,
-    editPriority,
-    editEars,
-    editVerificationMethod,
-    editMetricText,
-    t.common.savedNotice,
-    loadList,
-  ]);
+  }, [projectId, selected, saving, buildEditPayload, t.common.savedNotice, loadList]);
 
   const handleStatusAction = useCallback(
     async (nextStatus: 'approved' | 'rejected', confirmInferred = false) => {
@@ -506,6 +510,7 @@ export function RequirementsPage() {
       setNotice(null);
       try {
         const updated = await api.requirements.update(projectId, selected.id, {
+          ...(isDirty ? buildEditPayload() : {}),
           status: nextStatus,
           confirm_inferred: confirmInferred,
         });
@@ -526,6 +531,8 @@ export function RequirementsPage() {
       projectId,
       selected,
       saving,
+      isDirty,
+      buildEditPayload,
       t.requirements.approvedSingleNotice,
       t.requirements.rejectedSingleNotice,
       loadList,
@@ -563,8 +570,13 @@ export function RequirementsPage() {
         showBulkRejectConfirm ||
         showBulkInferredConfirm ||
         pendingSwitchId !== null;
-      if (isEditing || modalOpen) return;
+      if (isEditing || modalOpen || pendingBaselineMutation !== null) return;
 
+      if (e.key === '/') {
+        e.preventDefault();
+        document.getElementById('req-search')?.focus();
+        return;
+      }
       const key = e.key.toLowerCase();
       if ((key === 'j' || key === 'k') && visibleItems.length > 0) {
         e.preventDefault();
@@ -580,6 +592,10 @@ export function RequirementsPage() {
         handleSelectReq(visibleItems[nextIdx]!.id);
       } else if (key === 'a' && selected && !saving) {
         e.preventDefault();
+        if (selected.status === 'baseline') {
+          setNotice(t.requirements.baselineLockedShortcutNotice);
+          return;
+        }
         if (
           selected.origin === 'inferred' &&
           selected.status !== 'approved' &&
@@ -591,6 +607,10 @@ export function RequirementsPage() {
         void handleStatusAction('approved', false);
       } else if (key === 'r' && selected && !saving) {
         e.preventDefault();
+        if (selected.status === 'baseline') {
+          setNotice(t.requirements.baselineLockedShortcutNotice);
+          return;
+        }
         void handleStatusAction('rejected', false);
       }
     };
@@ -615,7 +635,9 @@ export function RequirementsPage() {
     showBulkRejectConfirm,
     showBulkInferredConfirm,
     pendingSwitchId,
+    pendingBaselineMutation,
     t.requirements.inferredWarning,
+    t.requirements.baselineLockedShortcutNotice,
   ]);
 
   const selectedInferredIds = useMemo(() => {
@@ -885,7 +907,10 @@ export function RequirementsPage() {
   const approvedPct =
     totalReqCount > 0 ? Math.round((approvedReqCount / totalReqCount) * 100) : 0;
   const gateAllClear =
-    coverageGaps === 0 && pendingQuestionsCount === 0 && unconfirmedInferredCount === 0;
+    coverageGaps === 0 &&
+    pendingQuestionsCount === 0 &&
+    unconfirmedInferredCount === 0 &&
+    approvedReqCount > 0;
 
   const preservation = useMemo(
     () => (selected ? checkPreservation(selected.statementOriginal, editStatement) : null),
@@ -978,6 +1003,10 @@ export function RequirementsPage() {
               type="button"
               disabled={confirmingDesign || totalReqCount === 0}
               onClick={() => {
+                if (baselineLocked && projectId) {
+                  navigate(`/projects/${projectId}/architecture`);
+                  return;
+                }
                 setGateError(null);
                 setShowGateModal(true);
               }}
@@ -1677,7 +1706,11 @@ export function RequirementsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={saving}
+                        disabled={
+                          saving ||
+                          (!isDirty &&
+                            (selected.status === 'approved' || selected.status === 'baseline'))
+                        }
                         onClick={() =>
                           handleStatusAction('approved', selected.origin === 'inferred')
                         }
@@ -1688,26 +1721,50 @@ export function RequirementsPage() {
                       </button>
                       <button
                         type="button"
-                        disabled={saving}
-                        onClick={() => handleStatusAction('rejected')}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
+                        disabled={saving || selected.status === 'rejected'}
+                        onClick={() => {
+                          if (selected.status === 'baseline') {
+                            setPendingBaselineMutation({ kind: 'reject' });
+                            return;
+                          }
+                          void handleStatusAction('rejected');
+                        }}
+                        className="inline-flex min-h-10 sm:min-h-9 items-center gap-1 rounded-lg border border-danger-border bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger-ink hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger disabled:opacity-50"
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         {t.requirements.rejectBtn}
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={handleSave}
-                      className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
-                    >
-                      <span>{saving ? t.common.saving : t.common.save}</span>
-                      <kbd className="hidden sm:inline rounded bg-indigo-700 px-1.5 py-0.5 font-mono text-xs text-indigo-100">
-                        {t.diagramEditor.saveShortcutHint}
-                      </kbd>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {isDirty && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => applyDetailFields(selected)}
+                          className="inline-flex min-h-10 sm:min-h-9 items-center rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+                        >
+                          {t.requirements.discardEditsBtn}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={saving || !isDirty}
+                        onClick={() => {
+                          if (selected.status === 'baseline') {
+                            setPendingBaselineMutation({ kind: 'save' });
+                            return;
+                          }
+                          void handleSave();
+                        }}
+                        className="inline-flex min-h-10 sm:min-h-9 items-center gap-2 rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+                      >
+                        <span>{saving ? t.common.saving : t.common.save}</span>
+                        <kbd className="hidden sm:inline rounded bg-accent-hover px-1.5 py-0.5 font-mono text-xs text-accent-soft">
+                          {t.diagramEditor.saveShortcutHint}
+                        </kbd>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1977,6 +2034,37 @@ export function RequirementsPage() {
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 )}
               </div>
+              <div className="flex items-center justify-between gap-2 p-3.5">
+                <div>
+                  <div className="font-semibold text-ink">
+                    {t.requirements.gateApprovedLabel}
+                  </div>
+                  <div className="text-xs text-ink-muted tabular-nums">
+                    {approvedReqCount}/{totalReqCount}
+                    {approvedReqCount === 0 ? ` — ${t.requirements.gateNeedApprovedHint}` : ''}
+                  </div>
+                </div>
+                {approvedReqCount === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowGateModal(false);
+                      setQuickView('triage');
+                      const firstUnapproved = allItems.find(
+                        (r) => r.status !== 'approved' && r.status !== 'baseline',
+                      );
+                      if (firstUnapproved && (!selected || selected.status === 'approved' || selected.status === 'baseline')) {
+                        void selectRequirementById(firstUnapproved.id);
+                      }
+                    }}
+                    className="inline-flex min-h-8 items-center rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning-ink hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                  >
+                    {t.requirements.gateReviewListBtn}
+                  </button>
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                )}
+              </div>
             </div>
 
             <div
@@ -1986,7 +2074,11 @@ export function RequirementsPage() {
                   : 'border-warning-border bg-warning-soft text-warning-ink'
               }`}
             >
-              {gateAllClear ? t.requirements.gateAllClear : t.requirements.gateHasBlockers}
+              {gateAllClear
+                ? t.requirements.gateAllClear
+                : approvedReqCount === 0
+                  ? t.requirements.gateNeedApprovedHint
+                  : t.requirements.gateHasBlockers}
             </div>
 
             {gateError && (
@@ -2320,6 +2412,26 @@ export function RequirementsPage() {
         busy={bulkBusy}
         onConfirm={executeBulkConfirmInferred}
         onCancel={() => setShowBulkInferredConfirm(false)}
+      />
+
+      {/* Confirm mutating a baseline-locked requirement (2.A) */}
+      <ConfirmDialog
+        open={pendingBaselineMutation !== null}
+        title={t.requirements.confirmBaselineEditTitle}
+        message={t.requirements.confirmBaselineEditMsg}
+        confirmLabel={t.requirements.confirmBaselineProceedBtn}
+        tone={pendingBaselineMutation?.kind === 'reject' ? 'danger' : 'warning'}
+        busy={saving}
+        onConfirm={() => {
+          const action = pendingBaselineMutation;
+          setPendingBaselineMutation(null);
+          if (action?.kind === 'save') {
+            void handleSave();
+          } else if (action?.kind === 'reject') {
+            void handleStatusAction('rejected');
+          }
+        }}
+        onCancel={() => setPendingBaselineMutation(null)}
       />
 
       {/* Unsaved edits guard */}
