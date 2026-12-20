@@ -150,19 +150,25 @@ export class ProjectsService implements OnModuleInit, OnModuleDestroy {
    * List all projects for a user.
    */
   async findAll(ownerId: string = '00000000-0000-0000-0000-000000000001') {
+    let list: any[] = [];
     if (this.dbService.isConnected && this.dbService.db) {
-      return await this.dbService.db
+      list = await this.dbService.db
         .select()
         .from(projects)
         .where(eq(projects.ownerId, ownerId))
         .orderBy(desc(projects.createdAt));
+    } else {
+      for (const p of this.dbService.memProjects.values()) {
+        if (p.ownerId === ownerId) list.push(p);
+      }
     }
 
-    const list: any[] = [];
-    for (const p of this.dbService.memProjects.values()) {
-      if (p.ownerId === ownerId) list.push(p);
-    }
-    return list;
+    return Promise.all(
+      list.map(async (p) => ({
+        ...p,
+        coverage_summary: await this.getCoverage(p.id),
+      })),
+    );
   }
 
   /**
@@ -1080,9 +1086,61 @@ export class ProjectsService implements OnModuleInit, OnModuleDestroy {
         stmt: `Hệ thống phải hỗ trợ cập nhật firmware OTA có chữ ký số và tự động rollback nếu thiết bị không phản hồi sau ${defaults['ota_rollback_timeout_s'] ?? 300} giây.`,
         metric: `Rollback <= ${defaults['ota_rollback_timeout_s'] ?? 300}s`,
       },
+      'iot-hardware': {
+        stmt: 'Firmware trên vi điều khiển phải hoạt động ổn định trong giới hạn tài nguyên RAM/Flash đã công bố và tự khởi động lại qua Watchdog khi treo.',
+        metric: 'RAM/Flash <= 80% + Watchdog',
+      },
+      'iot-identity': {
+        stmt: 'Mỗi thiết bị IoT phải sở hữu chứng chỉ số X.509 riêng biệt để xác thực mTLS khi kết nối tới Broker.',
+        metric: '100% thiết bị xác thực X.509/mTLS',
+      },
+      'iot-data-rate': {
+        stmt: `Thiết bị IoT phải gửi dữ liệu cảm biến định kỳ mỗi ${defaults['telemetry_interval_s'] ?? 10} giây và hệ thống phải tiếp nhận không rơi gói ở mức p99.`,
+        metric: `Chu kỳ ${defaults['telemetry_interval_s'] ?? 10}s, loss < 1%`,
+      },
+      'iot-safety': {
+        stmt: 'Khi mất liên lạc với máy chủ trung tâm quá 60 giây, thiết bị điều khiển phải chuyển sang trạng thái an toàn mặc định (fail-safe) tại biên.',
+        metric: 'Fail-safe <= 60s',
+      },
+      'iot-power': {
+        stmt: 'Thiết bị IoT chạy pin phải sử dụng chế độ ngủ sâu (deep sleep) giữa các chu kỳ đo nhằm duy trì thời lượng pin tối thiểu 6 tháng.',
+        metric: 'Pin >= 6 tháng',
+      },
+      'mob-network': {
+        stmt: 'Khi mạng chập chờn hoặc chuyển đổi Wi-Fi/4G, ứng dụng di động phải tự động thử lại tối đa 3 lần bằng exponential backoff và không làm mất dữ liệu đang nhập.',
+        metric: 'Retry 3x + backoff, 0 data loss',
+      },
+      'mob-push': {
+        stmt: 'Khi phát sinh cảnh báo ưu tiên cao, hệ thống phải gửi thông báo đẩy (FCM/APNs) tới ứng dụng di động trong vòng tối đa 5 giây.',
+        metric: 'Độ trễ push <= 5s',
+      },
+      'mob-permission': {
+        stmt: 'Ứng dụng di động phải yêu cầu quyền hệ thống (camera, vị trí, thông báo) đúng thời điểm sử dụng kèm giải thích mục đích rõ ràng.',
+        metric: '100% quyền hỏi theo ngữ cảnh',
+      },
+      'mob-secure-store': {
+        stmt: 'Ứng dụng di động phải lưu trữ access token và khoá nhạy cảm trong vùng bảo mật phần cứng (iOS Keychain / Android Keystore).',
+        metric: 'Keychain / Keystore bắt buộc',
+      },
+      'mob-battery': {
+        stmt: 'Ứng dụng di động phải hạn chế tác vụ nền và đảm bảo mức tiêu thụ pin trung bình không vượt quá 5% mỗi giờ sử dụng thông thường.',
+        metric: 'Pin nền/sử dụng <= 5%/giờ',
+      },
+      'shared-integration': {
+        stmt: 'Mọi tích hợp với dịch vụ bên thứ ba phải áp dụng timeout tối đa 5 giây, circuit breaker và ghi log mã tương quan (correlation ID).',
+        metric: 'Timeout <= 5s + circuit breaker',
+      },
+      'web-seo': {
+        stmt: 'Các trang công khai phải hỗ trợ SSR/meta tags OpenGraph, sitemap.xml và cấu trúc thẻ heading ngữ nghĩa phục vụ lập chỉ mục tìm kiếm.',
+        metric: 'Lighthouse SEO >= 90',
+      },
     };
 
     const enMap: Record<string, { stmt: string; metric: string }> = {
+      'web-browser': {
+        stmt: 'The web application shall render responsively on the latest versions (>= 120) of Chrome, Firefox, Edge, and Safari on desktop and tablet.',
+        metric: 'Chrome/Edge/Safari/Firefox >= 120',
+      },
       'web-perf': {
         stmt: `The system shall respond to primary API requests and load pages within ${defaults['response_time_p95_ms'] ?? 200}ms at the 95th percentile.`,
         metric: `p95 <= ${defaults['response_time_p95_ms'] ?? 200}ms`,
@@ -1095,17 +1153,109 @@ export class ProjectsService implements OnModuleInit, OnModuleDestroy {
         stmt: `When a user logs in, the system shall authenticate via OAuth 2.0 / JWT and expire idle sessions after ${defaults['session_timeout_min'] ?? 30} minutes.`,
         metric: `Session timeout = ${defaults['session_timeout_min'] ?? 30} min`,
       },
+      'web-authz': {
+        stmt: 'The system shall enforce role-based access control (RBAC) and reject unauthorized actions with HTTP 403.',
+        metric: '100% RBAC-protected endpoints',
+      },
       'web-avail': {
         stmt: `The system shall maintain at least ${defaults['availability_pct'] ?? 99.9}% monthly availability outside scheduled maintenance windows.`,
         metric: `SLA >= ${defaults['availability_pct'] ?? 99.9}%`,
+      },
+      'web-seo': {
+        stmt: 'Public web pages shall provide semantic headings, OpenGraph meta tags, and a valid sitemap.xml for search indexing.',
+        metric: 'Lighthouse SEO >= 90',
+      },
+      'web-a11y': {
+        stmt: 'The web interface shall comply with WCAG 2.1 Level AA and support full keyboard navigation.',
+        metric: 'WCAG 2.1 AA',
+      },
+      'web-i18n': {
+        stmt: 'The system shall support bilingual Vietnamese and English UI copy with UTC+7 timezone formatting across screens and exports.',
+        metric: 'vi / en (UTC+7)',
       },
       'shared-backup': {
         stmt: `The system shall perform automated daily backups achieving RPO <= ${defaults['backup_rpo_hours'] ?? 24} hours and RTO <= ${defaults['backup_rto_hours'] ?? 4} hours.`,
         metric: `RPO <= ${defaults['backup_rpo_hours'] ?? 24}h, RTO <= ${defaults['backup_rto_hours'] ?? 4}h`,
       },
+      'shared-audit': {
+        stmt: `The system shall record immutable audit logs for sensitive data changes and retain them for at least ${defaults['audit_retention_days'] ?? 90} days.`,
+        metric: `Retention >= ${defaults['audit_retention_days'] ?? 90} days`,
+      },
+      'shared-privacy': {
+        stmt: 'The system shall encrypt data in transit using TLS 1.3 and sensitive data at rest using AES-256.',
+        metric: 'TLS 1.3 + AES-256',
+      },
       'shared-ratelimit': {
         stmt: `The system shall enforce a rate limit of ${defaults['rate_limit_rpm'] ?? 60} requests per minute per user or IP address.`,
         metric: `${defaults['rate_limit_rpm'] ?? 60} rpm`,
+      },
+      'shared-integration': {
+        stmt: 'All third-party service integrations shall enforce a 5-second timeout, circuit breaker protection, and correlation ID logging.',
+        metric: 'Timeout <= 5s + circuit breaker',
+      },
+      'mob-platform': {
+        stmt: `The mobile application shall support iOS ${defaults['min_ios_version'] ?? '16.0'}+ and Android API ${defaults['min_android_api'] ?? 26}+.`,
+        metric: `iOS >= ${defaults['min_ios_version'] ?? '16.0'}, Android API >= ${defaults['min_android_api'] ?? 26}`,
+      },
+      'mob-offline': {
+        stmt: `When offline, the mobile app shall cache pending mutations locally for up to ${defaults['offline_cache_days'] ?? 7} days and sync automatically upon reconnection.`,
+        metric: `Offline cache >= ${defaults['offline_cache_days'] ?? 7} days`,
+      },
+      'mob-network': {
+        stmt: 'Under flaky networks or Wi-Fi/cellular handoffs, the mobile app shall retry up to 3 times with exponential backoff without losing user input.',
+        metric: 'Retry 3x + backoff, 0 data loss',
+      },
+      'mob-push': {
+        stmt: 'When a high-priority alert occurs, the system shall deliver a push notification (FCM/APNs) to the mobile device within 5 seconds.',
+        metric: 'Push latency <= 5s',
+      },
+      'mob-permission': {
+        stmt: 'The mobile app shall request OS permissions (camera, location, notifications) just in time with a clear rationale.',
+        metric: '100% contextual permission prompts',
+      },
+      'mob-secure-store': {
+        stmt: 'The mobile app shall store access tokens and sensitive secrets in hardware-backed storage (iOS Keychain / Android Keystore).',
+        metric: 'Keychain / Keystore required',
+      },
+      'mob-battery': {
+        stmt: 'The mobile app shall throttle background jobs so average battery consumption stays within 5% per hour of normal use.',
+        metric: 'Battery <= 5%/hour',
+      },
+      'mob-startup': {
+        stmt: `The mobile application shall complete cold startup within ${defaults['startup_time_cold_ms'] ?? 2000}ms.`,
+        metric: `Cold start <= ${defaults['startup_time_cold_ms'] ?? 2000}ms`,
+      },
+      'iot-hardware': {
+        stmt: 'Device firmware shall operate within allocated RAM/Flash budgets and auto-recover via a hardware watchdog on freeze.',
+        metric: 'RAM/Flash <= 80% + Watchdog',
+      },
+      'iot-protocol': {
+        stmt: 'IoT devices shall communicate with the broker using MQTT over TLS (port 8883) with QoS 1 delivery.',
+        metric: 'MQTT/TLS + QoS 1',
+      },
+      'iot-connectivity': {
+        stmt: `When disconnected, IoT devices shall buffer telemetry locally for at least ${defaults['reconnect_buffer_minutes'] ?? 30} minutes and flush in chronological order upon reconnect.`,
+        metric: `Buffer >= ${defaults['reconnect_buffer_minutes'] ?? 30} min`,
+      },
+      'iot-ota': {
+        stmt: `The system shall support signed OTA firmware updates with automatic rollback if a device stops heartbeating within ${defaults['ota_rollback_timeout_s'] ?? 300} seconds.`,
+        metric: `Rollback <= ${defaults['ota_rollback_timeout_s'] ?? 300}s`,
+      },
+      'iot-identity': {
+        stmt: 'Each IoT device shall authenticate with the broker using a unique X.509 client certificate over mutual TLS (mTLS).',
+        metric: '100% devices use X.509/mTLS',
+      },
+      'iot-data-rate': {
+        stmt: `IoT devices shall publish telemetry every ${defaults['telemetry_interval_s'] ?? 10} seconds with under 1% packet loss at p99 ingestion.`,
+        metric: `${defaults['telemetry_interval_s'] ?? 10}s interval, loss < 1%`,
+      },
+      'iot-safety': {
+        stmt: 'When disconnected from the central server for more than 60 seconds, edge actuators shall enter a predefined fail-safe state.',
+        metric: 'Fail-safe <= 60s',
+      },
+      'iot-power': {
+        stmt: 'Battery-powered IoT nodes shall enter deep sleep between measurement cycles to achieve at least 6 months of battery life.',
+        metric: 'Battery >= 6 months',
       },
     };
 
