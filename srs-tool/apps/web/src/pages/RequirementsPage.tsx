@@ -213,6 +213,7 @@ export function RequirementsPage() {
   const [showInbox, setShowInbox] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showDismissedSuggestions, setShowDismissedSuggestions] = useState(false);
+  const [showOriginalStatement, setShowOriginalStatement] = useState(false);
   const [showGlossary, setShowGlossary] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -222,6 +223,7 @@ export function RequirementsPage() {
   const gateModalRef = useDialogFocusTrap(showGateModal);
   const glossaryDrawerRef = useDialogFocusTrap(showGlossary);
   const addModalRef = useDialogFocusTrap(showAddModal);
+  const detailPaneRef = useRef<HTMLDivElement>(null);
 
   // Add requirement form
   const [newType, setNewType] = useState<RequirementRecord['type']>('functional');
@@ -271,6 +273,7 @@ export function RequirementsPage() {
   }, [search]);
 
   const applyDetailFields = (detail: RequirementRecord) => {
+    setShowOriginalStatement(false);
     setSelected(detail);
     setEditStatement(detail.statement);
     setEditAcceptance(detail.acceptanceCriteria ?? '');
@@ -400,6 +403,17 @@ export function RequirementsPage() {
       try {
         const detail = await api.requirements.get(projectId, reqId);
         applyDetailFields(detail);
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+          window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+              detailPaneRef.current?.scrollIntoView({
+                behavior: reduced ? 'auto' : 'smooth',
+                block: 'start',
+              });
+            });
+          });
+        }
       } catch (err) {
         setError(formatApiError(err, localeRef.current));
       }
@@ -890,27 +904,24 @@ export function RequirementsPage() {
   return (
     <AppShell projectName={project?.name} hasUnsavedChanges={isDirty}>
       <div className="space-y-4">
-        {/* Step 2 Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="space-y-1">
-            <h1 className="text-lg font-bold text-slate-900">{t.workflow.step2Title}</h1>
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[13px] text-slate-600">{t.workflow.step2Desc}</p>
-              <HelpPopover
-                label={t.requirements.helpBtn}
-                title={t.requirements.helpTitle}
-                showLabel
-                align="left"
-                items={[
-                  { term: t.requirements.helpEarsTerm, desc: t.requirements.helpEarsDesc },
-                  { term: t.requirements.helpIncoseTerm, desc: t.requirements.helpIncoseDesc },
-                  { term: t.requirements.helpAsrTerm, desc: t.requirements.helpAsrDesc },
-                  { term: t.origin.explicit, desc: t.origin.explicitDesc },
-                  { term: t.origin.inferred, desc: t.origin.inferredDesc },
-                ]}
-                footer={t.requirements.helpShortcuts}
-              />
-            </div>
+        {/* Compact Step 2 Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3.5 shadow-xs">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">{t.workflow.step2Title}</h1>
+            <HelpPopover
+              label={t.requirements.helpBtn}
+              title={t.requirements.helpTitle}
+              showLabel
+              align="left"
+              items={[
+                { term: t.requirements.helpEarsTerm, desc: t.requirements.helpEarsDesc },
+                { term: t.requirements.helpIncoseTerm, desc: t.requirements.helpIncoseDesc },
+                { term: t.requirements.helpAsrTerm, desc: t.requirements.helpAsrDesc },
+                { term: t.origin.explicit, desc: t.origin.explicitDesc },
+                { term: t.origin.inferred, desc: t.origin.inferredDesc },
+              ]}
+              footer={t.requirements.helpShortcuts}
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -973,7 +984,9 @@ export function RequirementsPage() {
               className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-success px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" />
-              <span>{t.workflow.confirmAndDesign}</span>
+              <span>
+                {baselineLocked ? t.workflow.baselineLockedOpenStudio : t.workflow.confirmAndDesign}
+              </span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
@@ -988,7 +1001,14 @@ export function RequirementsPage() {
                 {approvedReqCount}/{totalReqCount}
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              role="progressbar"
+              aria-valuenow={approvedPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={t.requirements.gateApprovedLabel}
+              className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
+            >
               <div
                 className="h-full bg-emerald-600 transition-[width] motion-reduce:transition-none"
                 style={{ width: `${approvedPct}%` }}
@@ -1046,12 +1066,14 @@ export function RequirementsPage() {
             <div className="relative flex-1 min-w-[200px]">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted" />
               <input
+                id="req-search"
+                name="reqSearch"
                 type="text"
                 aria-label={t.common.search}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={t.common.search}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-1.5 pl-9 pr-3 text-[13px] text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                placeholder={`${t.common.search} (${t.requirements.searchShortcutHint})`}
+                className="w-full rounded-xl border border-border-control bg-canvas py-1.5 pl-9 pr-3 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
 
@@ -1117,6 +1139,8 @@ export function RequirementsPage() {
           {showMoreFilters && (
             <div className="grid gap-2 border-t border-border-subtle pt-2.5 sm:grid-cols-3">
               <select
+                id="req-filter-type"
+                name="filterType"
                 aria-label={t.requirements.filterType}
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
@@ -1134,6 +1158,8 @@ export function RequirementsPage() {
               </select>
 
               <select
+                id="req-filter-origin"
+                name="filterOrigin"
                 aria-label={t.requirements.filterOrigin}
                 value={originFilter}
                 onChange={(e) => setOriginFilter(e.target.value)}
@@ -1148,6 +1174,8 @@ export function RequirementsPage() {
               </select>
 
               <select
+                id="req-filter-status"
+                name="filterStatus"
                 aria-label={t.requirements.filterStatus}
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -1335,14 +1363,15 @@ export function RequirementsPage() {
             </div>
 
             {/* EARS Specification Sheet Detail (7 cols) */}
-            <div className="min-w-0 lg:col-span-7">
+            <div ref={detailPaneRef} className="min-w-0 lg:col-span-7 scroll-mt-20">
               {!selected ? (
                 <div className="rounded-2xl border border-border-subtle bg-surface p-10 text-center text-[13px] text-ink-muted shadow-xs">
                   {t.requirements.selectPrompt}
                 </div>
               ) : (
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
-                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3.5">
+                <div className="flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:sticky lg:top-[7.25rem] lg:max-h-[calc(100vh-8.25rem)]">
+                  <div className="flex-1 overflow-y-auto p-6 space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border-subtle pb-3.5">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="font-mono text-lg font-bold text-ink">
@@ -1396,13 +1425,6 @@ export function RequirementsPage() {
 
                   {/* EARS Clause Structure Preview + Editable Statement */}
                   <div className="space-y-2.5">
-                    <div className="rounded-xl border border-indigo-100 bg-slate-50/80 p-3 space-y-1">
-                      <div className="text-xs font-semibold text-indigo-800">
-                        {t.requirements.earsPreviewLabel} ({t.requirements.earsLabels[editEars]})
-                      </div>
-                      <EarsHighlightedStatement text={editStatement} />
-                    </div>
-
                     <label
                       htmlFor="req-statement-editor"
                       className="block text-[13px] font-semibold text-ink"
@@ -1411,45 +1433,72 @@ export function RequirementsPage() {
                     </label>
                     <textarea
                       id="req-statement-editor"
-                      rows={4}
+                      rows={3}
                       value={editStatement}
                       onChange={(e) => setEditStatement(e.target.value)}
                       className="w-full rounded-xl border border-border-control bg-surface p-3 text-sm leading-relaxed text-ink focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                     />
-                    {selected.statementOriginal && (
-                      <div className="rounded-lg bg-slate-50 p-3 text-[13px] text-slate-700 border border-slate-200 space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <strong className="text-slate-900">
-                            {t.requirements.originalStatement}
-                          </strong>
-                          {preservation && (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${
-                                preservation.ok
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                  : 'border-amber-300 bg-amber-50 text-amber-900'
-                              }`}
-                            >
-                              {preservation.ok ? (
-                                <CheckCircle2 className="h-3 w-3 text-emerald-700" />
-                              ) : (
-                                <AlertTriangle className="h-3 w-3 text-amber-700" />
-                              )}
-                              <span>
-                                {preservation.ok
-                                  ? t.requirements.preservationOk
-                                  : `${t.requirements.preservationWarn}${
-                                      preservation.missingNumbers.length > 0
-                                        ? ` (${preservation.missingNumbers.join(', ')})`
-                                        : ''
-                                    }`}
-                              </span>
-                            </span>
-                          )}
+                    {editStatement.trim() && (
+                      <div className="rounded-lg bg-accent-soft/65 px-3.5 py-2 space-y-0.5">
+                        <div className="text-xs font-semibold text-accent-ink">
+                          {t.requirements.earsPreviewLabel} ({t.requirements.earsLabels[editEars]})
                         </div>
-                        <p className="leading-relaxed text-slate-700">{selected.statementOriginal}</p>
+                        <EarsHighlightedStatement text={editStatement} />
                       </div>
                     )}
+                    {selected.statementOriginal && (() => {
+                      const preservationOk = preservation?.ok ?? true;
+                      const showBody = !preservationOk || showOriginalStatement;
+                      const isExact = selected.statementOriginal.trim() === editStatement.trim();
+                      return (
+                        <div className="rounded-lg bg-surface-subtle/75 px-3.5 py-2 text-[13px] text-ink-muted space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {preservationOk ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-success-ink">
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                                  {isExact
+                                    ? t.requirements.originalMatchesCompact
+                                    : t.requirements.preservationOk}
+                                </span>
+                              ) : (
+                                <>
+                                  <strong className="text-ink">
+                                    {t.requirements.originalStatement}
+                                  </strong>
+                                  {preservation && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-ink">
+                                      <AlertTriangle className="h-3 w-3 text-warning" />
+                                      <span>
+                                        {`${t.requirements.preservationWarn}${
+                                          preservation.missingNumbers.length > 0
+                                            ? ` (${preservation.missingNumbers.join(', ')})`
+                                            : ''
+                                        }`}
+                                      </span>
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                            {preservationOk && (
+                              <button
+                                type="button"
+                                onClick={() => setShowOriginalStatement((v) => !v)}
+                                className="inline-flex min-h-8 sm:min-h-7 items-center rounded px-2 py-0.5 text-xs font-semibold text-accent-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              >
+                                {showOriginalStatement
+                                  ? t.requirements.hideOriginalBtn
+                                  : t.requirements.showOriginalBtn}
+                              </button>
+                            )}
+                          </div>
+                          {showBody && (
+                            <p className="leading-relaxed text-ink">{selected.statementOriginal}</p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Source Traceability */}
@@ -1622,8 +1671,10 @@ export function RequirementsPage() {
                     </div>
                   )}
 
-                  <div className="sticky bottom-2 z-10 -mx-6 -mb-6 flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-slate-200 bg-white/95 px-6 py-3.5 backdrop-blur">
-                    <div className="flex items-center gap-2">
+                  </div>
+
+                  <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface px-6 py-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={saving}
@@ -1838,7 +1889,7 @@ export function RequirementsPage() {
                 <h2 id="gate-modal-title" className="text-base font-bold text-ink">
                   {t.requirements.gateModalTitle}
                 </h2>
-                <p className="mt-1 text-[13px] text-slate-600">{t.requirements.gateModalDesc}</p>
+                <p className="mt-1 text-[13px] text-ink-muted">{t.requirements.gateModalDesc}</p>
               </div>
               <button
                 type="button"
@@ -2045,6 +2096,8 @@ export function RequirementsPage() {
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
+                    id="glossary-term-vi"
+                    name="termVi"
                     type="text"
                     aria-label={t.requirements.termVi}
                     value={termVi}
@@ -2053,6 +2106,8 @@ export function RequirementsPage() {
                     className="rounded-lg border border-border-control bg-surface px-2.5 py-2 text-[13px] text-ink"
                   />
                   <input
+                    id="glossary-term-en"
+                    name="termEn"
                     type="text"
                     aria-label={t.requirements.termEn}
                     value={termEn}
@@ -2062,6 +2117,8 @@ export function RequirementsPage() {
                   />
                 </div>
                 <input
+                  id="glossary-definition"
+                  name="definition"
                   type="text"
                   aria-label={t.requirements.definition}
                   value={termDef}
