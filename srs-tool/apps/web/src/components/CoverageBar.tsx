@@ -18,7 +18,7 @@ export function CoverageBar({
 
   if (!coverage) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+      <div className="rounded-xl bg-surface-subtle/80 px-3.5 py-3 text-xs text-ink-muted">
         {t.common.noData}
       </div>
     );
@@ -37,19 +37,19 @@ export function CoverageBar({
     count: number;
     dotCls: string;
   }> = [
-    { key: 'mapped', label: t.projectDetail.filterMapped, count: coverage.mapped, dotCls: 'bg-emerald-500' },
-    { key: 'not_requirement', label: t.projectDetail.filterNotReq, count: coverage.not_requirement, dotCls: 'bg-sky-500' },
-    { key: 'unresolved', label: t.projectDetail.filterUnresolved, count: coverage.unresolved, dotCls: 'bg-amber-400' },
-    { key: 'unmapped', label: t.projectDetail.filterUnmapped, count: coverage.unmapped, dotCls: 'bg-rose-500' },
+    { key: 'mapped', label: t.projectDetail.filterMapped, count: coverage.mapped, dotCls: 'bg-success' },
+    { key: 'not_requirement', label: t.projectDetail.filterNotReq, count: coverage.not_requirement, dotCls: 'bg-info' },
+    { key: 'unresolved', label: t.projectDetail.filterUnresolved, count: coverage.unresolved, dotCls: 'bg-warning' },
+    { key: 'unmapped', label: t.projectDetail.filterUnmapped, count: coverage.unmapped, dotCls: 'bg-danger' },
   ];
 
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between text-[13px]">
-        <span className="font-semibold text-slate-800">{t.projectDetail.coverageTitle}</span>
+        <span className="font-semibold text-ink">{t.projectDetail.coverageTitle}</span>
         <span
           className={`font-mono text-sm font-bold tabular-nums ${
-            pct === 100 ? 'text-emerald-700' : 'text-indigo-700'
+            pct === 100 ? 'text-success' : 'text-accent-ink'
           }`}
         >
           {pct}%
@@ -57,20 +57,20 @@ export function CoverageBar({
       </div>
 
       <div
-        className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
+        className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle"
         role="progressbar"
         aria-label={t.projectDetail.coverageTitle}
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        {mappedPct > 0 && <div className="bg-emerald-500" style={{ width: `${mappedPct}%` }} />}
-        {notReqPct > 0 && <div className="bg-sky-500" style={{ width: `${notReqPct}%` }} />}
-        {unresolvedPct > 0 && <div className="bg-amber-400" style={{ width: `${unresolvedPct}%` }} />}
-        {unmappedPct > 0 && <div className="bg-rose-500" style={{ width: `${unmappedPct}%` }} />}
+        {mappedPct > 0 && <div className="bg-success" style={{ width: `${mappedPct}%` }} />}
+        {notReqPct > 0 && <div className="bg-info" style={{ width: `${notReqPct}%` }} />}
+        {unresolvedPct > 0 && <div className="bg-warning" style={{ width: `${unresolvedPct}%` }} />}
+        {unmappedPct > 0 && <div className="bg-danger" style={{ width: `${unmappedPct}%` }} />}
       </div>
 
-      <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+      <div className="flex flex-wrap gap-2 text-xs text-ink-muted">
         {legend.map((item) => {
           const isSelected = activeFilter === item.key;
           if (onFilterChange) {
@@ -80,15 +80,15 @@ export function CoverageBar({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onFilterChange(isSelected ? 'all' : item.key)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                className={`inline-flex min-h-10 sm:min-h-7 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   isSelected
-                    ? 'border-indigo-400 bg-indigo-50 text-indigo-800 font-semibold'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                    ? 'border-indigo-400 bg-accent-soft text-accent-ink font-semibold'
+                    : 'border-border-subtle bg-surface hover:bg-canvas'
                 }`}
               >
                 <span className={`h-2 w-2 rounded-full ${item.dotCls}`} aria-hidden="true" />
                 <span>{item.label}:</span>
-                <strong className="font-mono text-slate-900 tabular-nums">{item.count}</strong>
+                <strong className="font-mono text-ink tabular-nums">{item.count}</strong>
               </button>
             );
           }
@@ -96,7 +96,7 @@ export function CoverageBar({
             <span key={item.key} className="inline-flex items-center gap-1.5">
               <span className={`h-2 w-2 rounded-full ${item.dotCls}`} aria-hidden="true" />
               {item.label}:{' '}
-              <strong className="font-mono text-slate-900 tabular-nums">{item.count}</strong>
+              <strong className="font-mono text-ink tabular-nums">{item.count}</strong>
             </span>
           );
         })}
