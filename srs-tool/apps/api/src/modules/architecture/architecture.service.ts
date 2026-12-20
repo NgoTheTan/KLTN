@@ -104,17 +104,38 @@ export class ArchitectureService {
    */
   async getTechRecommendations(projectId: string) {
     const model = await this.findByProject(projectId);
+    const metaByLayer = new Map<string, { score?: number; requirement_ids?: string[] }>();
+    for (const tc of model.tech_choices || []) {
+      metaByLayer.set(tc.layer, {
+        score: (tc as { score?: number }).score,
+        requirement_ids: tc.requirement_ids,
+      });
+    }
+
+    const enrich = (rows: any[]) =>
+      rows.map((row) => {
+        const meta = metaByLayer.get(row.layer);
+        return {
+          ...row,
+          score: typeof row.score === 'number' ? row.score : meta?.score,
+          requirement_ids:
+            Array.isArray(row.requirement_ids) && row.requirement_ids.length > 0
+              ? row.requirement_ids
+              : meta?.requirement_ids ?? [],
+        };
+      });
+
     if (this.dbService.isConnected && this.dbService.db) {
       const rows = await this.dbService.db
         .select()
         .from(techRecommendations)
         .where(eq(techRecommendations.modelId, model.id));
-      if (rows.length > 0) return rows;
+      if (rows.length > 0) return enrich(rows);
     } else {
       const memRows = Array.from(this.dbService.memTechRecommendations.values()).filter(
         (r) => r.modelId === model.id,
       );
-      if (memRows.length > 0) return memRows;
+      if (memRows.length > 0) return enrich(memRows);
     }
     return model.tech_choices;
   }
@@ -427,6 +448,21 @@ export class ArchitectureService {
       'ota-service': 'ota_service',
     };
 
+    const viTacticDesc: Record<string, string> = {
+      'processes incoming telemetry from broker': 'Xử lý luồng dữ liệu cảm biến từ broker',
+      'stores time-series sensor data': 'Lưu trữ chuỗi thời gian dữ liệu cảm biến',
+      'serves signed firmware updates to devices': 'Phân phối bản cập nhật firmware OTA có chữ ký số',
+      'asynchronous message broker for background jobs': 'Hàng đợi xử lý tác vụ bất đồng bộ',
+      'processes queued background tasks': 'Thực thi các tác vụ nền từ hàng đợi',
+      'protects api endpoints from abuse and ddos': 'Bảo vệ API, giới hạn tần suất và tường lửa WAF',
+      'caches static assets at edge locations': 'Phân phối tài nguyên tĩnh qua mạng biên CDN',
+    };
+
+    const localizeTacticDesc = (desc?: string) => {
+      if (!desc || lang !== 'vi') return desc;
+      return viTacticDesc[desc.trim().toLowerCase()] ?? desc;
+    };
+
     for (const tactic of tacticsCatalog.tactics) {
       if (tactic.when.platform && !platforms.includes(tactic.when.platform)) continue;
       const matched = (tactic.when.keywords ?? []).some((kw) => {
@@ -447,7 +483,7 @@ export class ArchitectureService {
           kind: spec.kind,
           name: spec.name,
           technology: spec.technology,
-          description: spec.description,
+          description: localizeTacticDesc(spec.description),
           platform: (tactic.when.platform as any) || 'shared',
           requirement_ids: asrRefs,
         });
@@ -458,12 +494,18 @@ export class ArchitectureService {
       for (const rSpec of tactic.add?.relationships ?? []) {
         const src = aliasMap[rSpec.source] ?? rSpec.source.toLowerCase().replace(/[^a-z0-9]+/g, '_');
         const dst = aliasMap[rSpec.target] ?? rSpec.target.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        if (src === dst) continue;
         if (elements.some((e) => e.id === src) && elements.some((e) => e.id === dst)) {
+          // Deduplicate semantically identical (source, target) pairs already connected
+          if (relationships.some((r) => r.source_id === src && r.target_id === dst)) {
+            linkedExplicitly = true;
+            continue;
+          }
           addRel({
             id: `rel_${src}_${dst}`,
             source_id: src,
             target_id: dst,
-            label: rSpec.label || 'connects to',
+            label: rSpec.label || (lang === 'vi' ? 'Kết nối dữ liệu' : 'connects to'),
             protocol: rSpec.protocol,
             async: /queue|mqtt|async/i.test(`${rSpec.label ?? ''} ${rSpec.protocol ?? ''}`),
             requirement_ids: asrRefs,
@@ -474,12 +516,12 @@ export class ArchitectureService {
 
       if (!linkedExplicitly) {
         for (const addedId of addedIds) {
-          if (addedId !== 'api_server') {
+          if (addedId !== 'api_server' && !relationships.some((r) => r.source_id === 'api_server' && r.target_id === addedId)) {
             addRel({
               id: `rel_api_${addedId}`,
               source_id: 'api_server',
               target_id: addedId,
-              label: tactic.rationale.slice(0, 48),
+              label: lang === 'vi' ? 'Điều phối dịch vụ' : tactic.rationale.slice(0, 48),
               requirement_ids: asrRefs,
             });
           }
@@ -500,20 +542,93 @@ export class ArchitectureService {
       'auth',
     ];
 
-    const techChoices: TechChoice[] = [];
+    const scoreLabelsVi: Record<string, string> = {
+      build_speed: 'tốc độ biên dịch',
+      code_sharing: 'chia sẻ mã nguồn',
+      developer_experience: 'trải nghiệm phát triển',
+      dx: 'trải nghiệm phát triển',
+      ecosystem: 'hệ sinh thái',
+      feature_richness: 'độ phong phú tính năng',
+      interoperability: 'khả năng tương thích',
+      management: 'khả năng quản trị',
+      monitoring: 'giám sát vận hành',
+      performance: 'hiệu năng',
+      pgvector_support: 'hỗ trợ pgvector',
+      protocol_support: 'hỗ trợ giao thức',
+      reliability: 'độ tin cậy',
+      rls: 'bảo mật mức dòng (RLS)',
+      scalability: 'khả năng mở rộng',
+      security: 'bảo mật',
+      simplicity: 'độ đơn giản',
+      sql_compatibility: 'tương thích SQL',
+      structure: 'cấu trúc chuẩn hóa',
+      testability: 'khả năng kiểm thử',
+      time_series_performance: 'hiệu năng chuỗi thời gian',
+      type_safety: 'an toàn kiểu dữ liệu',
+      typescript: 'hỗ trợ TypeScript',
+      ui_consistency: 'đồng nhất giao diện',
+      vector_search: 'tìm kiếm vector',
+      versatility: 'tính linh hoạt',
+      cost_efficiency: 'tối ưu chi phí',
+      cost: 'chi phí',
+      community: 'cộng đồng',
+      maturity: 'độ trưởng thành',
+      learning_curve: 'độ dễ học',
+    };
+
+    const layerPlatformReqs = (layer: string): string[] => {
+      if (layer === 'mobile') {
+        const mob = reqList.filter((r) => r.platforms?.includes('mobile')).map((r) => r.code || r.id);
+        return mob.length > 0 ? mob : allReqRefs.slice(0, 3);
+      }
+      if (layer === 'broker') {
+        const iot = reqList.filter((r) => r.platforms?.includes('iot')).map((r) => r.code || r.id);
+        return iot.length > 0 ? iot : allReqRefs.slice(0, 3);
+      }
+      if (layer === 'frontend') {
+        const web = reqList.filter((r) => r.platforms?.includes('web')).map((r) => r.code || r.id);
+        return web.length > 0 ? web : allReqRefs.slice(0, 3);
+      }
+      return asrRefs.length > 0 ? asrRefs : allReqRefs.slice(0, 3);
+    };
+
+    const techChoices: Array<TechChoice & { score?: number }> = [];
     for (const layer of candidateLayers) {
       const chosen = pickBestTech(layer);
       if (!chosen) continue;
-      const rationaleText =
-        typeof chosen.tradeoffs === 'string' && chosen.tradeoffs.trim().length > 0
-          ? chosen.tradeoffs.trim()
-          : `${chosen.name} (${chosen.license}, maturity: ${chosen.maturity})`;
+      const numericScore = Math.round(this.scoreTechItem(chosen, qualityWeights) * 10) / 10;
+      const topCriteria = Object.entries(chosen.scores || {})
+        .sort((a, b) => Number(b[1]) - Number(a[1]))
+        .slice(0, 2);
+
+      let rationaleText: string;
+      if (lang === 'vi') {
+        const maturityVi =
+          chosen.maturity === 'high' || chosen.maturity === 'proven'
+            ? 'độ trưởng thành cao'
+            : chosen.maturity === 'medium'
+              ? 'độ trưởng thành ổn định'
+              : 'đang phát triển';
+        const criteriaText = topCriteria
+          .map(([k, v]) => `${scoreLabelsVi[k] ?? k} (${v}/5)`)
+          .join(', ');
+        rationaleText = `Lựa chọn ${chosen.name} (${chosen.license}, ${maturityVi})${
+          criteriaText ? ` — nổi bật về ${criteriaText}` : ''
+        }. Phù hợp với ràng buộc và danh mục yêu cầu của dự án.`;
+      } else {
+        rationaleText =
+          typeof chosen.tradeoffs === 'string' && chosen.tradeoffs.trim().length > 0
+            ? chosen.tradeoffs.trim()
+            : `${chosen.name} (${chosen.license}, maturity: ${chosen.maturity})`;
+      }
+
       techChoices.push({
         layer,
         choice: chosen.name,
         alternatives: chosen.alternatives,
         rationale: rationaleText,
-        requirement_ids: asrRefs,
+        requirement_ids: layerPlatformReqs(layer).slice(0, 4),
+        score: numericScore,
       });
     }
 
@@ -857,12 +972,18 @@ export class ArchitectureService {
   }
 
   private scoreTechItem(item: TechItem, weights: Record<string, number>): number {
-    let total = 0;
-    for (const [criterion, score] of Object.entries(item.scores || {})) {
+    const entries = Object.entries(item.scores || {});
+    if (entries.length === 0) return item.maturity === 'high' || item.maturity === 'proven' ? 80 : 70;
+    let weightedSum = 0;
+    let maxWeighted = 0;
+    for (const [criterion, score] of entries) {
       const w = weights[criterion] ?? 1;
-      total += Number(score || 0) * w;
+      weightedSum += Number(score || 0) * w;
+      maxWeighted += 5 * w;
     }
-    if (item.maturity === 'high' || item.maturity === 'proven') total += 1;
-    return total;
+    const base = maxWeighted > 0 ? (weightedSum / maxWeighted) * 95 : 70;
+    const maturityBonus =
+      item.maturity === 'high' || item.maturity === 'proven' ? 5 : item.maturity === 'medium' ? 2 : 0;
+    return Math.min(100, Math.round(base + maturityBonus));
   }
 }
