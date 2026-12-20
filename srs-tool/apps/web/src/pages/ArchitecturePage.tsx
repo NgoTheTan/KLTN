@@ -439,7 +439,7 @@ export function ArchitecturePage() {
     if (kind === 'datastore') return <Database className="h-4 w-4 text-emerald-600" />;
     if (kind === 'person') return <User className="h-4 w-4 text-sky-600" />;
     if (kind === 'device') return <Cpu className="h-4 w-4 text-amber-600" />;
-    return <Boxes className="h-4 w-4 text-indigo-600" />;
+    return <Boxes className="h-4 w-4 text-accent" />;
   };
 
   const elementMap = useMemo(() => {
@@ -495,10 +495,10 @@ export function ArchitecturePage() {
       aria-controls="diagram-view-panel"
       onClick={() => requestViewChange(view)}
       onKeyDown={(e) => handleViewTabKeyDown(e, view)}
-      className={`min-h-8 rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+      className={`min-h-10 sm:min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
         activeView === view
-          ? 'bg-indigo-600 text-white shadow-xs'
-          : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-white'
+          ? 'bg-accent text-white shadow-xs'
+          : 'border border-border-subtle bg-surface-subtle/60 text-ink hover:border-accent-border hover:bg-surface'
       }`}
     >
       {t.workflow.diagramTypes[view]}
@@ -538,8 +538,8 @@ export function ArchitecturePage() {
                 onClick={() => setShowAiSidebar((s) => !s)}
                 className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                   showAiSidebar
-                    ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
-                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-accent-border bg-accent-soft text-accent-ink'
+                    : 'border-border-control bg-surface text-ink hover:bg-surface-subtle'
                 }`}
               >
                 <Bot className="h-3.5 w-3.5" />
@@ -551,9 +551,9 @@ export function ArchitecturePage() {
               type="button"
               disabled={busy || loading || !model}
               onClick={() => setShowSynthesizeConfirm(true)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border-control bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin motion-reduce:animate-none' : ''}`} />
               {busy ? t.architecture.synthesizing : t.architecture.synthesizeBtn}
             </button>
 
@@ -573,10 +573,10 @@ export function ArchitecturePage() {
           <div
             role="region"
             aria-label={t.architecture.exportReadyTitle}
-            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-5 py-4 shadow-xs"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-success-border bg-success-soft/80 px-5 py-4 shadow-xs"
           >
             <div className="flex items-start gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-success-ink">
                 <PackageCheck className="h-5 w-5" />
               </div>
               <div className="min-w-0 space-y-1">
@@ -584,17 +584,17 @@ export function ArchitecturePage() {
                   <span className="text-sm font-bold text-emerald-950">
                     {t.architecture.exportReadyTitle}
                   </span>
-                  <span className="rounded-full border border-emerald-300 bg-white px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                  <span className="rounded-full border border-emerald-300 bg-surface px-2 py-0.5 text-xs font-semibold text-success-ink">
                     {t.projectDetail.ready}
                   </span>
                   {model && (
-                    <span className="rounded bg-white border border-emerald-200 px-1.5 py-0.5 font-mono text-xs text-emerald-800 tabular-nums">
+                    <span className="rounded bg-surface border border-success-border px-1.5 py-0.5 font-mono text-xs text-success-ink tabular-nums">
                       v{model.version}
                     </span>
                   )}
                 </div>
                 <p className="text-[13px] text-emerald-900">{t.workflow.exportManifestNote}</p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-emerald-800">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-success-ink">
                   <span>
                     {t.projectDetail.exportFormats}:{' '}
                     <strong className="font-mono uppercase">
@@ -628,7 +628,7 @@ export function ArchitecturePage() {
             <a
               href={latestExport.download_url}
               download
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-success px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
               <Download className="h-3.5 w-3.5" />
               {t.common.download} (.zip)
@@ -640,7 +640,7 @@ export function ArchitecturePage() {
           <div
             role="status"
             aria-live="polite"
-            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-900"
+            className="rounded-xl border border-success-border bg-success-soft px-4 py-2.5 text-[13px] font-medium text-emerald-900"
           >
             {notice}
           </div>
@@ -649,13 +649,13 @@ export function ArchitecturePage() {
         {partialWarning && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] font-medium text-amber-900"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-soft px-4 py-2.5 text-[13px] font-medium text-warning-ink"
           >
             <span>{partialWarning}</span>
             <button
               type="button"
               onClick={() => void loadData()}
-              className="min-h-8 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+              className="min-h-8 rounded-lg border border-warning-border bg-surface px-2.5 py-1 text-xs font-semibold text-warning-ink hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
             >
               {t.common.retry}
             </button>
@@ -665,19 +665,19 @@ export function ArchitecturePage() {
         {error && (
           <div
             role="alert"
-            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-[13px] text-danger-ink"
           >
             <div className="flex items-start gap-2 min-w-0">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
               <div>
                 <div className="font-semibold">{error.title}</div>
-                {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+                {error.hint && <div className="mt-0.5 text-danger-ink">{error.hint}</div>}
               </div>
             </div>
             <button
               type="button"
               onClick={() => void loadData()}
-              className="inline-flex min-h-9 items-center rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              className="inline-flex min-h-9 items-center rounded-lg border border-danger-border bg-surface px-3 py-1 text-xs font-semibold text-danger-ink hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
               {t.common.retry}
             </button>
@@ -688,16 +688,16 @@ export function ArchitecturePage() {
           <WorkspaceSkeleton />
         ) : !model ? (
           /* Baseline Gate Enforced Card */
-          <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-xs space-y-4">
+          <section className="rounded-2xl border border-warning-border bg-surface p-6 shadow-xs space-y-4">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-warning-ink">
                 <Lock className="h-5 w-5" />
               </div>
               <div className="space-y-1">
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-lg font-bold text-ink">
                   {t.architecture.gateBlockedTitle}
                 </h2>
-                <p className="text-[13px] leading-relaxed text-slate-600">
+                <p className="text-[13px] leading-relaxed text-ink-muted">
                   {t.architecture.gateBlockedDesc}
                 </p>
               </div>
@@ -705,30 +705,30 @@ export function ArchitecturePage() {
 
             {gateSummary && (
               <div className="grid gap-3 sm:grid-cols-3 text-[13px]">
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                  <div className="text-xs font-medium text-slate-600">
+                <div className="rounded-xl border border-border-subtle bg-canvas/70 p-3.5">
+                  <div className="text-xs font-medium text-ink-muted">
                     {t.requirements.gateCoverageLabel}
                   </div>
-                  <div className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
+                  <div className="mt-1 font-mono text-base font-bold text-ink tabular-nums">
                     {gateSummary.coveragePct}%{' '}
                     <span className="text-xs font-normal text-slate-600">
                       ({gateSummary.coverageGaps} gaps)
                     </span>
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                  <div className="text-xs font-medium text-slate-600">
+                <div className="rounded-xl border border-border-subtle bg-canvas/70 p-3.5">
+                  <div className="text-xs font-medium text-ink-muted">
                     {t.requirements.gateQuestionsLabel}
                   </div>
-                  <div className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
+                  <div className="mt-1 font-mono text-base font-bold text-ink tabular-nums">
                     {gateSummary.pendingQuestions}
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                  <div className="text-xs font-medium text-slate-600">
+                <div className="rounded-xl border border-border-subtle bg-canvas/70 p-3.5">
+                  <div className="text-xs font-medium text-ink-muted">
                     {t.requirements.gateInferredLabel}
                   </div>
-                  <div className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
+                  <div className="mt-1 font-mono text-base font-bold text-ink tabular-nums">
                     {gateSummary.unconfirmedInferred}
                   </div>
                 </div>
@@ -738,7 +738,7 @@ export function ArchitecturePage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 to={`/projects/${projectId}/requirements`}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>{t.architecture.gateReturnStep2Btn}</span>
@@ -749,7 +749,7 @@ export function ArchitecturePage() {
                   type="button"
                   disabled={busy}
                   onClick={handleConfirmAndSynthesizeFromGate}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-success px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>
@@ -776,12 +776,12 @@ export function ArchitecturePage() {
               }`}
             >
               {/* Workspace Mode Tabs + Grouped 7 Diagram Switcher */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-3">
+              <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div
                     role="tablist"
                     aria-label={t.workflow.step3Title}
-                    className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs"
+                    className="inline-flex rounded-xl border border-border-subtle bg-surface-subtle p-1 text-xs"
                   >
                     <button
                       ref={diagramsTabRef}
@@ -803,7 +803,7 @@ export function ArchitecturePage() {
                           stackTabRef.current?.focus();
                         }
                       }}
-                      className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         workspaceTab === 'diagrams'
                           ? 'bg-white text-indigo-700 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -832,7 +832,7 @@ export function ArchitecturePage() {
                           diagramsTabRef.current?.focus();
                         }
                       }}
-                      className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         workspaceTab === 'stack'
                           ? 'bg-white text-indigo-700 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -909,7 +909,7 @@ export function ArchitecturePage() {
                   <div
                     role="tablist"
                     aria-label={t.workflow.tabDiagrams}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-2.5"
+                    className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-border-subtle pt-2.5 pb-0.5"
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-xs font-semibold text-slate-600 mr-1">
@@ -940,13 +940,13 @@ export function ArchitecturePage() {
                     className="space-y-4"
                   >
                     {isDetached && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-soft px-4 py-2.5 text-[13px] text-warning-ink">
                         <span>{t.diagramEditor.detachedBanner}</span>
                         <button
                           type="button"
                           onClick={() => setShowResetConfirm(true)}
                           disabled={busy}
-                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-warning px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-50"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           {t.diagramEditor.resetToModel}
@@ -970,7 +970,7 @@ export function ArchitecturePage() {
                           {syntaxError && (
                             <div
                               role="alert"
-                              className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800"
+                              className="rounded-xl border border-danger-border bg-danger-soft p-2.5 text-xs text-danger-ink"
                             >
                               <div className="font-semibold">
                                 {t.diagramEditor.syntaxErrorTitle}
@@ -991,7 +991,7 @@ export function ArchitecturePage() {
                             type="button"
                             disabled={busy || !diagram}
                             onClick={requestSaveAndRenderPuml}
-                            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                           >
                             <span>{busy ? t.diagramEditor.savingRender : t.diagramEditor.saveRender}</span>
                             {!busy && (
@@ -1035,7 +1035,7 @@ export function ArchitecturePage() {
                       {t.architecture.stackTitle} ({stack.length})
                     </h2>
                     {stack.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center text-[13px] text-slate-600">
+                      <div className="rounded-xl border border-dashed border-border-control bg-canvas/70 p-6 text-center text-[13px] text-ink-muted">
                         {t.architecture.stackEmptyTitle}
                       </div>
                     ) : (
@@ -1045,37 +1045,37 @@ export function ArchitecturePage() {
                           return (
                             <div
                               key={item.id ?? `${item.layer}-${idx}`}
-                              className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
+                              className="rounded-xl border border-border-subtle bg-canvas/70 p-4 space-y-2.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                                <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-ink">
                                   {(t.architecture.layerLabels as Record<string, string>)[
                                     item.layer
                                   ] ?? item.layer}
                                 </span>
                                 {typeof item.score === 'number' && (
-                                  <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
+                                  <span className="font-mono text-xs font-bold text-success-ink tabular-nums">
                                     {t.architecture.score}: {item.score}
                                   </span>
                                 )}
                               </div>
 
                               <div className="flex items-center justify-between gap-2">
-                                <div className="text-sm font-bold text-indigo-700">
+                                <div className="text-sm font-bold text-accent-ink">
                                   {item.choice}
                                 </div>
-                                <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                                <span className="rounded-full bg-accent-soft border border-accent-border px-2 py-0.5 text-xs font-semibold text-accent-ink">
                                   {t.workflow.currentChoiceBadge}
                                 </span>
                               </div>
 
-                              <p className="text-sm leading-relaxed text-slate-700">
+                              <p className="text-sm leading-relaxed text-ink">
                                 {item.rationale}
                               </p>
 
                               {reqRefs.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                  <span className="text-xs font-medium text-slate-600">
+                                  <span className="text-xs font-medium text-ink-muted">
                                     {t.architecture.tracedReqs}:
                                   </span>
                                   {reqRefs.map((rid) => {
@@ -1089,7 +1089,7 @@ export function ArchitecturePage() {
                                           matched?.id ?? rid,
                                         )}`}
                                         title={chipTitle}
-                                        className="rounded border border-indigo-200 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
+                                        className="inline-flex min-h-10 sm:min-h-6 items-center rounded border border-accent-border bg-surface px-2 py-0.5 font-mono text-xs font-semibold text-accent-ink hover:border-accent hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
                                       >
                                         {chipLabel}
                                       </Link>
@@ -1099,8 +1099,8 @@ export function ArchitecturePage() {
                               )}
 
                               {(item.alternatives ?? []).length > 0 && (
-                                <div className="border-t border-slate-200 pt-2">
-                                  <div className="mb-1.5 text-xs font-medium text-slate-600">
+                                <div className="border-t border-border-subtle pt-2">
+                                  <div className="mb-1.5 text-xs font-medium text-ink-muted">
                                     {t.architecture.alternatives} ({t.workflow.useChoiceBtn}):
                                   </div>
                                   <div className="flex flex-wrap gap-1.5">
@@ -1125,60 +1125,60 @@ export function ArchitecturePage() {
                     )}
                   </section>
 
-                  <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-                    <h2 className="text-sm font-bold text-slate-900">
+                  <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-4">
+                    <h2 className="text-lg font-bold text-ink">
                       {t.architecture.elementsTitle} ({model.elements.length})
                     </h2>
                     <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                       {model.elements.map((el) => (
                         <div
                           key={el.id}
-                          className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1.5 min-w-0"
+                          className="rounded-xl border border-border-subtle bg-canvas/70 p-3.5 space-y-1.5 min-w-0"
                         >
                           <div className="flex items-center justify-between gap-2 min-w-0">
                             <div className="flex items-center gap-2 min-w-0">
                               {elementIcon(el.kind)}
-                              <span className="text-[13px] font-bold text-slate-900 truncate">
+                              <span className="text-[13px] font-bold text-ink truncate">
                                 {el.name}
                               </span>
                             </div>
-                            <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-600 shrink-0">
+                            <span className="rounded bg-surface border border-border-subtle px-1.5 py-0.5 text-xs font-medium text-ink-muted shrink-0">
                               {(t.architecture.elementKindLabels as Record<string, string>)[
                                 el.kind
                               ] ?? el.kind}
                             </span>
                           </div>
                           {el.technology && (
-                            <div className="font-mono text-xs text-indigo-700 truncate">
+                            <div className="font-mono text-xs text-accent-ink truncate">
                               {el.technology}
                             </div>
                           )}
                           {el.description && (
-                            <p className="text-sm leading-relaxed text-slate-700">{el.description}</p>
+                            <p className="text-sm leading-relaxed text-ink">{el.description}</p>
                           )}
                         </div>
                       ))}
                     </div>
 
                     {model.relationships.length > 0 && (
-                      <div className="border-t border-slate-100 pt-3">
-                        <div className="mb-2 text-xs font-semibold text-slate-700">
+                      <div className="border-t border-border-subtle pt-3">
+                        <div className="mb-2 text-xs font-semibold text-ink">
                           {t.architecture.relationshipsTitle} ({model.relationships.length})
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {model.relationships.map((rel) => (
                             <div
                               key={rel.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-2.5 py-1 text-xs text-ink"
                             >
-                              <span className="font-semibold text-slate-900">
+                              <span className="font-semibold text-ink">
                                 {elementMap.get(rel.source_id) ?? rel.source_id}
                               </span>
                               <ArrowRight className="h-3 w-3 text-indigo-600" aria-hidden="true" />
                               <span className="font-semibold text-slate-900">
                                 {elementMap.get(rel.target_id) ?? rel.target_id}
                               </span>
-                              {rel.label && <span className="text-slate-600">· {rel.label}</span>}
+                              {rel.label && <span className="text-ink-muted">· {rel.label}</span>}
                             </div>
                           ))}
                         </div>
