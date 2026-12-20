@@ -63,8 +63,83 @@ function HighlightedQuote({ text, quote }: { text: string; quote?: string | null
 
 const EARS_KEYWORDS_PATTERN =
   '\\b(?:WHEN|WHILE|IF|WHERE|THE SYSTEM SHALL NOT|THE SYSTEM SHALL|SHALL NOT|SHALL)\\b|Khi|Trong khi|Nếu|Tại|Hệ thống phải|hệ thống phải|không được|phải';
-const EARS_KEYWORDS_SPLIT_RE = new RegExp(`(${EARS_KEYWORDS_PATTERN})`, 'g');
-const EARS_KEYWORDS_MATCH_RE = new RegExp(`^(?:${EARS_KEYWORDS_PATTERN})$`);
+const EARS_KEYWORDS_SPLIT_RE = new RegExp(`(${EARS_KEYWORDS_PATTERN})`, 'gi');
+const EARS_KEYWORDS_MATCH_RE = new RegExp(`^(?:${EARS_KEYWORDS_PATTERN})$`, 'i');
+
+interface RequirementListRowProps {
+  r: RequirementRecord;
+  active: boolean;
+  checked: boolean;
+  priorityLabel: string;
+  selectItemLabel: string;
+  onToggleCheck: (id: string) => void;
+  onSelect: (id: string) => void;
+}
+
+const RequirementListRow = React.memo(function RequirementListRow({
+  r,
+  active,
+  checked,
+  priorityLabel,
+  selectItemLabel,
+  onToggleCheck,
+  onSelect,
+}: RequirementListRowProps) {
+  return (
+    <div
+      className={`flex items-start gap-2.5 rounded-xl border p-3.5 transition-colors ${
+        active
+          ? 'border-accent bg-accent-soft/80 ring-1 ring-accent/30'
+          : 'border-border-subtle bg-surface hover:border-border-control shadow-xs'
+      }`}
+    >
+      <label
+        htmlFor={`req-select-${r.id}`}
+        className="-m-1 inline-flex min-h-10 min-w-10 sm:min-h-7 sm:min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md"
+      >
+        <input
+          id={`req-select-${r.id}`}
+          name="selectedRequirements"
+          type="checkbox"
+          aria-label={`${selectItemLabel}: ${r.code}`}
+          checked={checked}
+          onChange={() => onToggleCheck(r.id)}
+          className="h-4 w-4 rounded border-border-control text-accent focus:ring-accent"
+        />
+      </label>
+      <button
+        type="button"
+        aria-current={active ? 'true' : undefined}
+        onClick={() => onSelect(r.id)}
+        className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs font-bold text-accent-ink">{r.code}</span>
+            <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-xs font-medium text-ink">
+              {priorityLabel}
+            </span>
+            {r.isAsr && (
+              <span className="rounded bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-xs font-semibold text-purple-700">
+                ASR
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
+            {r.qualityScore ?? 0}/100
+          </span>
+        </div>
+
+        <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-ink">{r.statement}</p>
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <OriginBadge origin={r.origin} compact />
+          <StatusBadge status={r.status} />
+        </div>
+      </button>
+    </div>
+  );
+});
 
 function EarsHighlightedStatement({ text }: { text: string }) {
   if (!text.trim()) return null;
@@ -555,15 +630,17 @@ export function RequirementsPage() {
     let succeededCount = 0;
     const failedIds: string[] = [];
 
-    for (const reqId of eligibleIds) {
-      try {
-        await api.requirements.update(projectId, reqId, {
-          status: 'approved',
-        });
-        succeededCount += 1;
-      } catch {
-        failedIds.push(reqId);
-      }
+    for (let i = 0; i < eligibleIds.length; i += 5) {
+      const chunk = eligibleIds.slice(i, i + 5);
+      const results = await Promise.allSettled(
+        chunk.map((reqId) =>
+          api.requirements.update(projectId, reqId, { status: 'approved' }),
+        ),
+      );
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled') succeededCount += 1;
+        else failedIds.push(chunk[idx]!);
+      });
     }
 
     setSelectedIds(new Set([...failedIds, ...skippedInferredIds]));
@@ -594,16 +671,20 @@ export function RequirementsPage() {
     let succeededCount = 0;
     const failedIds: string[] = [];
 
-    for (const reqId of selectedInferredIds) {
-      try {
-        await api.requirements.update(projectId, reqId, {
-          status: 'approved',
-          confirm_inferred: true,
-        });
-        succeededCount += 1;
-      } catch {
-        failedIds.push(reqId);
-      }
+    for (let i = 0; i < selectedInferredIds.length; i += 5) {
+      const chunk = selectedInferredIds.slice(i, i + 5);
+      const results = await Promise.allSettled(
+        chunk.map((reqId) =>
+          api.requirements.update(projectId, reqId, {
+            status: 'approved',
+            confirm_inferred: true,
+          }),
+        ),
+      );
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled') succeededCount += 1;
+        else failedIds.push(chunk[idx]!);
+      });
     }
 
     setSelectedIds((prev) => {
@@ -632,15 +713,18 @@ export function RequirementsPage() {
     let succeededCount = 0;
     const failedIds: string[] = [];
 
-    for (const reqId of selectedIds) {
-      try {
-        await api.requirements.update(projectId, reqId, {
-          status: 'rejected',
-        });
-        succeededCount += 1;
-      } catch {
-        failedIds.push(reqId);
-      }
+    const rejectIds = Array.from(selectedIds);
+    for (let i = 0; i < rejectIds.length; i += 5) {
+      const chunk = rejectIds.slice(i, i + 5);
+      const results = await Promise.allSettled(
+        chunk.map((reqId) =>
+          api.requirements.update(projectId, reqId, { status: 'rejected' }),
+        ),
+      );
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled') succeededCount += 1;
+        else failedIds.push(chunk[idx]!);
+      });
     }
 
     setSelectedIds(new Set(failedIds));
@@ -757,20 +841,30 @@ export function RequirementsPage() {
     }
   };
 
-  const toggleSelectItem = (reqId: string) => {
+  const toggleSelectItem = useCallback((reqId: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(reqId)) next.delete(reqId);
       else next.add(reqId);
       return next;
     });
-  };
+  }, []);
 
-  const pendingQuestionsCount = questions.filter((q) => q.status === 'pending').length;
-  const openSuggestions = checklist.filter(
-    (c) => c.status === 'missing' || c.status === 'mentioned',
+  const baselineLocked = Boolean(
+    (project?.constraints as Record<string, unknown> | undefined)?.baseline_locked,
   );
-  const dismissedSuggestions = checklist.filter((c) => c.status === 'not_applicable');
+  const pendingQuestionsCount = useMemo(
+    () => questions.filter((q) => q.status === 'pending').length,
+    [questions],
+  );
+  const openSuggestions = useMemo(
+    () => checklist.filter((c) => c.status === 'missing' || c.status === 'mentioned'),
+    [checklist],
+  );
+  const dismissedSuggestions = useMemo(
+    () => checklist.filter((c) => c.status === 'not_applicable'),
+    [checklist],
+  );
   const unconfirmedInferredCount = globalUnconfirmedInferredCount;
   const coverageGaps = (coverage?.unmapped ?? 0) + (coverage?.unresolved ?? 0);
   const coveragePct = Math.round(coverage?.coverage_pct ?? 100);
@@ -1224,61 +1318,18 @@ export function RequirementsPage() {
                     </div>
                   </div>
                 ) : (
-                  visibleItems.map((r) => {
-                    const active = selected?.id === r.id;
-                    const checked = selectedIds.has(r.id);
-                    return (
-                      <div
-                        key={r.id}
-                        className={`flex items-start gap-2.5 rounded-xl border p-3.5 transition-all ${
-                          active
-                            ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30'
-                            : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          aria-label={`${t.requirements.selectItemLabel}: ${r.code}`}
-                          checked={checked}
-                          onChange={() => toggleSelectItem(r.id)}
-                          className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSelectReq(r.id)}
-                          className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-xs font-bold text-indigo-700">
-                                {r.code}
-                              </span>
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">
-                                {t.requirements.priorityShort[r.priority] ?? r.priority}
-                              </span>
-                              {r.isAsr && (
-                                <span className="rounded bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-xs font-semibold text-purple-700">
-                                  ASR
-                                </span>
-                              )}
-                            </div>
-                            <span className="font-mono text-xs font-semibold text-slate-600 tabular-nums">
-                              {r.qualityScore ?? 0}/100
-                            </span>
-                          </div>
-
-                          <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-slate-800">
-                            {r.statement}
-                          </p>
-
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            <OriginBadge origin={r.origin} />
-                            <StatusBadge status={r.status} />
-                          </div>
-                        </button>
-                      </div>
-                    );
-                  })
+                  visibleItems.map((r) => (
+                    <RequirementListRow
+                      key={r.id}
+                      r={r}
+                      active={selected?.id === r.id}
+                      checked={selectedIds.has(r.id)}
+                      priorityLabel={t.requirements.priorityShort[r.priority] ?? r.priority}
+                      selectItemLabel={t.requirements.selectItemLabel}
+                      onToggleCheck={toggleSelectItem}
+                      onSelect={handleSelectReq}
+                    />
+                  ))
                 )}
               </div>
             </div>
