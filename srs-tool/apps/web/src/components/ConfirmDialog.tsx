@@ -48,15 +48,15 @@ export function ConfirmDialog({
     tone === 'danger'
       ? 'bg-rose-600 hover:bg-rose-700 focus-visible:ring-rose-500'
       : tone === 'warning'
-        ? 'bg-amber-700 hover:bg-amber-800 focus-visible:ring-amber-600'
-        : 'bg-indigo-600 hover:bg-indigo-700 focus-visible:ring-indigo-500';
+        ? 'bg-warning hover:bg-amber-800 focus-visible:ring-amber-600'
+        : 'bg-accent hover:bg-accent-hover focus-visible:ring-indigo-500';
 
   const iconBgCls =
     tone === 'danger'
-      ? 'bg-rose-100 text-rose-700'
+      ? 'bg-rose-100 text-danger-ink'
       : tone === 'warning'
         ? 'bg-amber-100 text-amber-700'
-        : 'bg-indigo-100 text-indigo-700';
+        : 'bg-indigo-100 text-accent-ink';
 
   return (
     <div
@@ -71,7 +71,7 @@ export function ConfirmDialog({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4 focus:outline-none"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-6 shadow-2xl space-y-4 focus:outline-none"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -79,10 +79,10 @@ export function ConfirmDialog({
               <AlertTriangle className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h2 id="confirm-dialog-title" className="text-base font-bold text-slate-900">
+              <h2 id="confirm-dialog-title" className="text-base font-bold text-ink">
                 {title}
               </h2>
-              <p className="mt-1 text-[13px] leading-relaxed text-slate-600">{message}</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">{message}</p>
             </div>
           </div>
           <button
@@ -90,7 +90,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onCancel}
             aria-label={t.common.close}
-            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
@@ -99,22 +99,22 @@ export function ConfirmDialog({
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+            className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-soft p-3 text-xs text-danger-ink"
           >
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
             <div>
               <div className="font-semibold">{error.title}</div>
-              {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+              {error.hint && <div className="mt-0.5 text-danger-ink">{error.hint}</div>}
             </div>
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+            className="rounded-xl border border-border-control bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
           >
             {cancelLabel ?? t.common.cancel}
           </button>

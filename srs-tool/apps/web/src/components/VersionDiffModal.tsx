@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { History, Loader2, RotateCcw, ShieldAlert, X } from 'lucide-react';
 import { api, formatApiError, type RequirementVersionRecord } from '../api/client';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
@@ -70,7 +70,7 @@ export function VersionDiffModal({
   const [pendingRevertVer, setPendingRevertVer] = useState<number | null>(null);
   const [reverting, setReverting] = useState(false);
   const [error, setError] = useState<{ title: string; hint?: string } | null>(null);
-  const modalRef = useDialogFocusTrap(open && pendingRevertVer === null);
+  const modalRef = useDialogFocusTrap(open, pendingRevertVer !== null);
 
   useEffect(() => {
     if (!open) return;
@@ -115,6 +115,14 @@ export function VersionDiffModal({
     };
   }, [open, projectId, requirementId, fromVer, toVer, versions.length]);
 
+  const diffOps = useMemo(
+    () =>
+      diffStatements
+        ? computeWordDiff(diffStatements.v1_statement, diffStatements.v2_statement)
+        : [],
+    [diffStatements],
+  );
+
   if (!open) return null;
 
   const confirmRevert = async () => {
@@ -134,10 +142,6 @@ export function VersionDiffModal({
     }
   };
 
-  const diffOps = diffStatements
-    ? computeWordDiff(diffStatements.v1_statement, diffStatements.v2_statement)
-    : [];
-
   return (
     <>
       <div
@@ -154,12 +158,12 @@ export function VersionDiffModal({
         <div
           ref={modalRef}
           tabIndex={-1}
-          className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl focus:outline-none"
+          className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-border-subtle bg-surface shadow-2xl focus:outline-none"
         >
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
             <div className="flex items-center gap-2">
-              <History className="h-5 w-5 text-indigo-600" />
-              <h2 id="version-diff-title" className="text-base font-semibold text-slate-900">
+              <History className="h-5 w-5 text-accent" />
+              <h2 id="version-diff-title" className="text-base font-semibold text-ink">
                 {t.requirements.diffTitle}
               </h2>
             </div>
@@ -167,7 +171,7 @@ export function VersionDiffModal({
               type="button"
               aria-label={t.common.close}
               onClick={onClose}
-              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <X className="h-4 w-4" />
             </button>
@@ -177,24 +181,26 @@ export function VersionDiffModal({
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-soft p-3 text-xs text-danger-ink"
               >
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                 <div>
                   <div className="font-semibold">{error.title}</div>
-                  {error.hint && <div className="mt-0.5 text-rose-700">{error.hint}</div>}
+                  {error.hint && <div className="mt-0.5 text-danger-ink">{error.hint}</div>}
                 </div>
               </div>
             )}
 
             {versions.length > 0 && (
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                <span className="font-medium text-slate-700">{t.requirements.compareVersions}:</span>
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border-subtle bg-canvas p-3 text-xs">
+                <span className="font-medium text-ink">{t.requirements.compareVersions}:</span>
                 <select
+                  id="diff-from-version"
+                  name="fromVersion"
                   aria-label={`${t.requirements.compareVersions} (${t.requirements.versionLabel} 1)`}
                   value={fromVer}
                   onChange={(e) => setFromVer(Number(e.target.value))}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-800"
+                  className="rounded-lg border border-border-control bg-surface px-2.5 py-1 text-ink"
                 >
                   {versions.map((v) => (
                     <option key={v.version} value={v.version}>
@@ -206,10 +212,12 @@ export function VersionDiffModal({
                   →
                 </span>
                 <select
+                  id="diff-to-version"
+                  name="toVersion"
                   aria-label={`${t.requirements.compareVersions} (${t.requirements.versionLabel} 2)`}
                   value={toVer}
                   onChange={(e) => setToVer(Number(e.target.value))}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-slate-800"
+                  className="rounded-lg border border-border-control bg-surface px-2.5 py-1 text-ink"
                 >
                   {versions.map((v) => (
                     <option key={v.version} value={v.version}>
@@ -221,54 +229,58 @@ export function VersionDiffModal({
             )}
 
             {loadingDiff ? (
-              <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-6 text-xs text-slate-600">
-                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-border-subtle bg-canvas p-6 text-xs text-ink-muted">
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-accent" />
                 <span>{t.common.loading}</span>
               </div>
             ) : diffStatements ? (
               <div className="grid gap-3 md:grid-cols-2">
-                <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3.5 text-xs space-y-1.5">
-                  <div className="font-mono font-semibold text-rose-700">v{fromVer}</div>
-                  <p className="text-sm leading-relaxed text-slate-800">
+                <div className="rounded-xl border border-danger-border bg-danger-soft/60 p-3.5 text-xs space-y-1.5">
+                  <div className="font-mono font-semibold text-danger-ink">v{fromVer}</div>
+                  <p className="text-sm leading-relaxed text-ink">
                     {diffOps
                       .filter((op) => op.kind !== 'added')
-                      .map((op, i) => (
-                        <span
-                          key={i}
-                          className={
-                            op.kind === 'removed'
-                              ? 'mx-0.5 rounded bg-rose-200/80 px-1 text-rose-900 line-through'
-                              : 'mr-1'
-                          }
-                        >
-                          {op.token}
-                        </span>
-                      ))}
+                      .map((op, i) =>
+                        op.kind === 'removed' ? (
+                          <del
+                            key={i}
+                            className="mx-0.5 rounded bg-rose-200/80 px-1 text-rose-900 line-through"
+                          >
+                            {op.token}
+                          </del>
+                        ) : (
+                          <span key={i} className="mr-1">
+                            {op.token}
+                          </span>
+                        ),
+                      )}
                   </p>
                 </div>
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs space-y-1.5">
-                  <div className="font-mono font-semibold text-emerald-700">v{toVer}</div>
-                  <p className="text-sm leading-relaxed text-slate-800">
+                <div className="rounded-xl border border-success-border bg-success-soft/60 p-3.5 text-xs space-y-1.5">
+                  <div className="font-mono font-semibold text-success-ink">v{toVer}</div>
+                  <p className="text-sm leading-relaxed text-ink">
                     {diffOps
                       .filter((op) => op.kind !== 'removed')
-                      .map((op, i) => (
-                        <span
-                          key={i}
-                          className={
-                            op.kind === 'added'
-                              ? 'mx-0.5 rounded bg-emerald-200/80 px-1 font-semibold text-emerald-900'
-                              : 'mr-1'
-                          }
-                        >
-                          {op.token}
-                        </span>
-                      ))}
+                      .map((op, i) =>
+                        op.kind === 'added' ? (
+                          <ins
+                            key={i}
+                            className="mx-0.5 rounded bg-emerald-200/80 px-1 font-semibold text-emerald-900 no-underline"
+                          >
+                            {op.token}
+                          </ins>
+                        ) : (
+                          <span key={i} className="mr-1">
+                            {op.token}
+                          </span>
+                        ),
+                      )}
                   </p>
                 </div>
               </div>
             ) : null}
 
-            <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+            <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface">
               {versions
                 .slice()
                 .reverse()
@@ -283,23 +295,23 @@ export function VersionDiffModal({
                     >
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-semibold text-indigo-700 tabular-nums">
+                          <span className="font-mono font-semibold text-accent-ink tabular-nums">
                             {t.requirements.versionLabel} v{v.version}
                           </span>
-                          <span className="text-slate-600">
+                          <span className="text-ink-muted">
                             {t.requirements.changedBy}: {v.changedBy}
                           </span>
-                          <span className="text-slate-600 tabular-nums">
+                          <span className="text-ink-muted tabular-nums">
                             {new Date(v.createdAt).toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')}
                           </span>
                         </div>
-                        <p className="text-slate-800">{stmt}</p>
+                        <p className="text-ink">{stmt}</p>
                       </div>
                       <button
                         type="button"
                         disabled={reverting}
                         onClick={() => setPendingRevertVer(v.version)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5 font-medium text-ink hover:border-indigo-300 hover:bg-accent-soft hover:text-accent-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         {t.requirements.revertToVersion}

@@ -20,19 +20,49 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
  * into the dialog, and restores focus to the trigger element on close.
  */
 export function useDialogFocusTrap<T extends HTMLElement = HTMLDivElement>(
-  active: boolean,
+  open: boolean,
+  paused = false,
 ): RefObject<T> {
   const containerRef = useRef<T>(null);
+  const previousActiveRef = useRef<HTMLElement | null>(null);
 
+  // Capture trigger element once when dialog opens; restore only when dialog fully closes
   useEffect(() => {
-    if (!active) return;
-
-    const previousActive =
+    if (!open) return;
+    previousActiveRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      const prev = previousActiveRef.current;
+      previousActiveRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    };
+  }, [open]);
+
+  // Trap Tab focus and inert background siblings while open and not paused by a nested dialog
+  useEffect(() => {
+    if (!open || paused) return;
+
+    const inertedElements: HTMLElement[] = [];
+    const applyInert = () => {
+      let node: HTMLElement | null = containerRef.current;
+      while (node && node !== document.body && node.parentElement) {
+        const parent = node.parentElement;
+        for (const child of Array.from(parent.children)) {
+          if (child === node || !(child instanceof HTMLElement)) continue;
+          if (!('inert' in child) || child.inert) continue;
+          child.inert = true;
+          inertedElements.push(child);
+        }
+        node = parent;
+      }
+    };
 
     const rafId = window.requestAnimationFrame(() => {
       const container = containerRef.current;
       if (!container) return;
+      applyInert();
       if (container.contains(document.activeElement)) return;
       const focusable = getFocusableElements(container);
       if (focusable.length > 0) {
@@ -79,11 +109,13 @@ export function useDialogFocusTrap<T extends HTMLElement = HTMLDivElement>(
     return () => {
       window.cancelAnimationFrame(rafId);
       document.removeEventListener('keydown', handleKeyDown);
-      if (previousActive && previousActive.isConnected) {
-        previousActive.focus();
+      for (const el of inertedElements) {
+        if (el.isConnected) {
+          el.inert = false;
+        }
       }
     };
-  }, [active]);
+  }, [open, paused]);
 
   return containerRef;
 }
