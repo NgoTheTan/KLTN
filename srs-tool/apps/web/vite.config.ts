@@ -15,6 +15,13 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    sourcemap: 'hidden',
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          codemirror: ['@codemirror/state', '@codemirror/view', '@codemirror/commands'],
+        },
+      },
+    },
   },
 });
