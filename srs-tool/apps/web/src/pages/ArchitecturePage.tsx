@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -34,13 +34,16 @@ import {
 } from '../api/client';
 import { AgentPatchSidebar } from '../components/AgentPatchSidebar';
 import { AppShell } from '../components/AppShell';
-import { CodeMirrorPuml } from '../components/CodeMirrorPuml';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DiagramCanvas } from '../components/DiagramCanvas';
 import { HelpPopover } from '../components/HelpPopover';
-import { WorkspaceSkeleton } from '../components/Skeleton';
+import { DiagramCanvasSkeleton, WorkspaceSkeleton } from '../components/Skeleton';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useI18n } from '../i18n/I18nProvider';
+
+const CodeMirrorPuml = lazy(() =>
+  import('../components/CodeMirrorPuml').then((m) => ({ default: m.CodeMirrorPuml })),
+);
 
 const C4_VIEWS: DiagramViewType[] = ['context', 'container', 'component', 'deployment'];
 const BEHAVIOR_VIEWS: DiagramViewType[] = ['sequence', 'dataflow', 'er'];
@@ -54,6 +57,57 @@ interface GateSummary {
   pendingQuestions: number;
   unconfirmedInferred: number;
   reqCount: number;
+  approvedReqCount: number;
+}
+
+const TECH_DISPLAY_NAMES: Record<string, string> = {
+  'kotlin-swift-native': 'Kotlin / Swift Native',
+  'react-native': 'React Native',
+  'azure-blob': 'Azure Blob',
+  gcs: 'Google Cloud Storage',
+  'pg-boss': 'pg-boss',
+  nestjs: 'NestJS',
+  nextjs: 'Next.js',
+  vue: 'Vue',
+  react: 'React',
+  svelte: 'Svelte',
+  fastapi: 'FastAPI',
+  go: 'Go',
+  prisma: 'Prisma',
+  drizzle: 'Drizzle',
+  typeorm: 'TypeORM',
+  rabbitmq: 'RabbitMQ',
+  kafka: 'Kafka',
+  emqx: 'EMQX',
+  mosquitto: 'Mosquitto',
+  bullmq: 'BullMQ',
+  vite: 'Vite',
+  webpack: 'Webpack',
+  turbopack: 'Turbopack',
+  postgresql: 'PostgreSQL',
+  mysql: 'MySQL',
+  cockroachdb: 'CockroachDB',
+  timescaledb: 'TimescaleDB',
+  influxdb: 'InfluxDB',
+  graphql: 'GraphQL',
+  mongodb: 'MongoDB',
+  hivemq: 'HiveMQ',
+  oauth2: 'OAuth 2.0',
+  jwt: 'JWT',
+  r2: 'Cloudflare R2',
+  redis: 'Redis',
+  s3: 'AWS S3',
+  minio: 'MinIO',
+};
+
+function formatTechAlternative(slug: string): string {
+  const key = slug.trim().toLowerCase();
+  if (TECH_DISPLAY_NAMES[key]) return TECH_DISPLAY_NAMES[key];
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map((part) => (part.length <= 2 ? part.toUpperCase() : part[0]!.toUpperCase() + part.slice(1)))
+    .join(' ');
 }
 
 function extractErrorLine(errMsg?: string): number | null {
@@ -87,6 +141,7 @@ export function ArchitecturePage() {
   const [syntaxError, setSyntaxError] = useState<string | null>(null);
   const [showCodeEditor, setShowCodeEditor] = useState(() => Boolean(diagramId));
   const [showAiSidebar, setShowAiSidebar] = useState(() => !diagramId);
+  const [focusMode, setFocusMode] = useState(false);
   const [zoom, setZoom] = useState(1);
 
   const [latestExport, setLatestExport] = useState<ExportRecord | null>(null);
@@ -97,13 +152,18 @@ export function ArchitecturePage() {
   const [busy, setBusy] = useState(false);
   const [switchingLayer, setSwitchingLayer] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [partialWarning, setPartialWarning] = useState<string | null>(null);
+  const [partialFailed, setPartialFailed] = useState(false);
   const [error, setError] = useState<{ title: string; hint?: string } | null>(null);
 
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showSynthesizeConfirm, setShowSynthesizeConfirm] = useState(false);
   const [showDetachConfirm, setShowDetachConfirm] = useState(false);
   const [pendingViewSwitch, setPendingViewSwitch] = useState<DiagramViewType | null>(null);
+  const [pendingTechSwap, setPendingTechSwap] = useState<{
+    layer: string;
+    current: string;
+    next: string;
+  } | null>(null);
   const diagramsTabRef = useRef<HTMLButtonElement | null>(null);
   const stackTabRef = useRef<HTMLButtonElement | null>(null);
   const viewTabRefs = useRef<Partial<Record<DiagramViewType, HTMLButtonElement | null>>>({});
@@ -194,6 +254,9 @@ export function ArchitecturePage() {
       const unconfirmedInferred = reqRows.filter(
         (r) => r.origin === 'inferred' && r.status !== 'approved' && r.status !== 'baseline',
       ).length;
+      const approvedReqCount = reqRows.filter(
+        (r) => r.status === 'approved' || r.status === 'baseline',
+      ).length;
       setGateSummary({
         baselineLocked,
         coveragePct: Math.round(cov?.coverage_pct ?? 100),
@@ -201,6 +264,7 @@ export function ArchitecturePage() {
         pendingQuestions,
         unconfirmedInferred,
         reqCount: reqRows.length,
+        approvedReqCount,
       });
 
       if (targetDiag && ALL_DIAGRAM_VIEWS.has(targetDiag.type as DiagramViewType)) {
@@ -230,14 +294,14 @@ export function ArchitecturePage() {
         partialFailed = false;
       }
 
-      setPartialWarning(partialFailed ? t.architecture.partialLoadWarning : null);
+      setPartialFailed(partialFailed);
       setError(null);
     } catch (err) {
       setError(formatApiError(err, localeRef.current));
     } finally {
       setLoading(false);
     }
-  }, [projectId, diagramId, fetchArchitectureOrNull, t.architecture.partialLoadWarning]);
+  }, [projectId, diagramId, fetchArchitectureOrNull]);
 
   useEffect(() => {
     void loadData();
@@ -262,12 +326,12 @@ export function ArchitecturePage() {
       ]);
       setModel(arch);
       if (recs) setStack(recs);
-      setPartialWarning(stackFailed ? t.architecture.partialLoadWarning : null);
+      setPartialFailed(stackFailed);
       await loadViewDiagram(arch.id, activeView);
     } catch (err) {
       setError(formatApiError(err, localeRef.current));
     }
-  }, [projectId, activeView, loadViewDiagram, t.architecture.partialLoadWarning]);
+  }, [projectId, activeView, loadViewDiagram]);
 
   const handleConfirmAndSynthesizeFromGate = async () => {
     if (!projectId || busy) return;
@@ -299,7 +363,7 @@ export function ArchitecturePage() {
         return null;
       });
       if (nextStack) setStack(nextStack);
-      setPartialWarning(stackFailed ? t.architecture.partialLoadWarning : null);
+      setPartialFailed(stackFailed);
       await loadViewDiagram(synthesized.id, activeView);
       setNotice(t.workflow.confirmSuccess);
       setShowSynthesizeConfirm(false);
@@ -481,6 +545,54 @@ export function ArchitecturePage() {
     }
   };
 
+  useEffect(() => {
+    if (workspaceTab !== 'diagrams' || !model) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable ||
+        target?.closest('.cm-editor')
+      ) {
+        return;
+      }
+      if (
+        showResetConfirm ||
+        showSynthesizeConfirm ||
+        showDetachConfirm ||
+        pendingViewSwitch !== null ||
+        pendingTechSwap !== null
+      ) {
+        return;
+      }
+      const num = Number(e.key);
+      if (num >= 1 && num <= ALL_VIEWS_ORDER.length) {
+        e.preventDefault();
+        const nextView = ALL_VIEWS_ORDER[num - 1]!;
+        if (nextView !== activeView) {
+          if (isPumlDirty) setPendingViewSwitch(nextView);
+          else setActiveView(nextView);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    workspaceTab,
+    model,
+    activeView,
+    isPumlDirty,
+    showResetConfirm,
+    showSynthesizeConfirm,
+    showDetachConfirm,
+    pendingViewSwitch,
+    pendingTechSwap,
+  ]);
+
   const renderViewButton = (view: DiagramViewType) => (
     <button
       key={view}
@@ -515,28 +627,48 @@ export function ArchitecturePage() {
 
   return (
     <AppShell projectName={project?.name} hasUnsavedChanges={isPumlDirty}>
-      <div className="space-y-5">
-        {/* Step 3 Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-lg font-bold text-slate-900">{t.workflow.step3Title}</h1>
-              {model && (
-                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-700 tabular-nums">
-                  {t.architecture.modelVersion} v{model.version}
-                </span>
-              )}
-            </div>
-            <p className="text-[13px] text-slate-600">{t.workflow.step3Desc}</p>
+      <div className="space-y-4">
+        {/* Compact Step 3 Header (hidden in Focus Studio mode to maximize canvas) */}
+        {!focusMode && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3.5 shadow-xs">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">{t.workflow.step3Title}</h1>
+            {model && (
+              <span className="rounded-full border border-accent-border bg-accent-soft px-2.5 py-0.5 font-mono text-xs font-semibold text-accent-ink tabular-nums">
+                {t.architecture.modelVersion} v{model.version}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {model && workspaceTab === 'diagrams' && (
+              <button
+                type="button"
+                aria-pressed={focusMode}
+                onClick={() => {
+                  setFocusMode(true);
+                  setShowAiSidebar(false);
+                }}
+                className="inline-flex min-h-10 sm:min-h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Layers className="h-3.5 w-3.5 text-accent" />
+                {t.workflow.focusModeBtn}
+              </button>
+            )}
             {model && (
               <button
                 type="button"
                 aria-pressed={showAiSidebar}
-                onClick={() => setShowAiSidebar((s) => !s)}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                onClick={() =>
+                  setShowAiSidebar((prev) => {
+                    const next = !prev;
+                    if (next && typeof window !== 'undefined' && window.innerWidth < 1280) {
+                      setShowCodeEditor(false);
+                    }
+                    return next;
+                  })
+                }
+                className={`inline-flex min-h-10 sm:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   showAiSidebar
                     ? 'border-accent-border bg-accent-soft text-accent-ink'
                     : 'border-border-control bg-surface text-ink hover:bg-surface-subtle'
@@ -561,13 +693,35 @@ export function ArchitecturePage() {
               type="button"
               disabled={exporting || loading || !model}
               onClick={handleExportZip}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold focus-visible:outline-none disabled:opacity-50 ${
+                gateSummary && !gateSummary.baselineLocked
+                  ? 'border border-warning-border bg-warning-soft text-warning-ink hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-600'
+                  : 'bg-success text-white shadow-xs hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-600'
+              }`}
             >
               <Download className="h-3.5 w-3.5" />
-              {exporting ? t.projectDetail.generatingExport : t.workflow.exportBundleBtn}
+              {exporting
+                ? t.projectDetail.generatingExport
+                : gateSummary && !gateSummary.baselineLocked
+                  ? t.architecture.exportDraftBtn
+                  : t.workflow.exportBundleBtn}
             </button>
           </div>
         </div>
+        )}
+
+        {focusMode && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-accent-border bg-accent-soft px-3.5 py-2 text-xs">
+            <h1 className="font-bold text-ink truncate">{t.workflow.step3Title}</h1>
+            <button
+              type="button"
+              onClick={() => setFocusMode(false)}
+              className="inline-flex min-h-9 sm:min-h-8 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {t.workflow.exitFocusModeBtn}
+            </button>
+          </div>
+        )}
 
         {latestExport?.status === 'ready' && latestExport.download_url && (
           <div
@@ -646,12 +800,12 @@ export function ArchitecturePage() {
           </div>
         )}
 
-        {partialWarning && (
+        {partialFailed && (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-soft px-4 py-2.5 text-[13px] font-medium text-warning-ink"
           >
-            <span>{partialWarning}</span>
+            <span>{t.architecture.partialLoadWarning}</span>
             <button
               type="button"
               onClick={() => void loadData()}
@@ -862,6 +1016,7 @@ export function ArchitecturePage() {
                       <HelpPopover
                         label={t.diagramEditor.modeHelpBtn}
                         title={t.diagramEditor.modeHelpTitle}
+                        showLabel
                         items={[
                           {
                             term: t.diagramEditor.modelMode,
@@ -872,14 +1027,16 @@ export function ArchitecturePage() {
                             desc: t.diagramEditor.modeHelpDetachedDesc,
                           },
                         ]}
-                        footer={t.diagramEditor.modeHelpShortcuts}
+                        footer={`${t.diagramEditor.modeHelpShortcuts} · ${t.architecture.viewShortcutsHint}`}
                       />
                       <button
                         type="button"
                         onClick={() =>
                           setShowCodeEditor((prev) => {
                             const next = !prev;
-                            if (next) setShowAiSidebar(false);
+                            if (next && typeof window !== 'undefined' && window.innerWidth < 1280) {
+                              setShowAiSidebar(false);
+                            }
                             return next;
                           })
                         }
@@ -980,12 +1137,14 @@ export function ArchitecturePage() {
                             </div>
                           )}
                           <div className="flex-1 min-h-0">
-                            <CodeMirrorPuml
-                              value={pumlCode}
-                              onChange={setPumlCode}
-                              errorLine={errorLine}
-                              onSaveShortcut={requestSaveAndRenderPuml}
-                            />
+                            <Suspense fallback={<DiagramCanvasSkeleton />}>
+                              <CodeMirrorPuml
+                                value={pumlCode}
+                                onChange={setPumlCode}
+                                errorLine={errorLine}
+                                onSaveShortcut={requestSaveAndRenderPuml}
+                              />
+                            </Suspense>
                           </div>
                           <button
                             type="button"
@@ -1016,7 +1175,13 @@ export function ArchitecturePage() {
                           loading={loadingView}
                           zoom={zoom}
                           onZoomChange={setZoom}
-                          heightClass={!showAiSidebar ? 'h-[72vh] min-h-[480px]' : 'h-[58vh] min-h-[420px]'}
+                          heightClass={
+                            focusMode
+                              ? 'h-[78vh] min-h-[540px]'
+                              : !showAiSidebar
+                                ? 'h-[72vh] min-h-[480px]'
+                                : 'h-[58vh] min-h-[420px]'
+                          }
                         />
                       </div>
                     </div>
@@ -1109,10 +1274,16 @@ export function ArchitecturePage() {
                                         key={alt}
                                         type="button"
                                         disabled={switchingLayer === item.layer}
-                                        onClick={() => handleSwapTechChoice(item.layer, alt)}
-                                        className="min-h-8 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                                        onClick={() =>
+                                          setPendingTechSwap({
+                                            layer: item.layer,
+                                            current: item.choice,
+                                            next: alt,
+                                          })
+                                        }
+                                        className="min-h-8 rounded-lg border border-border-control bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-indigo-400 hover:bg-accent-soft hover:text-accent-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                                       >
-                                        {alt}
+                                        {formatTechAlternative(alt)}
                                       </button>
                                     ))}
                                   </div>
@@ -1194,12 +1365,12 @@ export function ArchitecturePage() {
               <div
                 className={`min-w-0 ${
                   showCodeEditor ? 'xl:col-span-4' : 'lg:col-span-4'
-                } h-[72vh] min-h-[540px]`}
+                } h-[65vh] lg:h-[72vh] min-h-[400px] lg:min-h-[540px]`}
               >
                 {projectId ? (
                   <AgentPatchSidebar
                     projectId={projectId}
-                    activeView={activeView}
+                    activeView={workspaceTab === 'diagrams' ? activeView : undefined}
                     onModelUpdated={refreshAfterMutation}
                     onClose={() => setShowAiSidebar(false)}
                     onSwitchView={(nextView) => {
@@ -1252,6 +1423,33 @@ export function ArchitecturePage() {
         busy={busy}
         onConfirm={handleSynthesize}
         onCancel={() => setShowSynthesizeConfirm(false)}
+      />
+
+      {/* Confirm Tech Stack Swap */}
+      <ConfirmDialog
+        open={pendingTechSwap !== null}
+        title={t.architecture.confirmSwapTitle}
+        message={
+          pendingTechSwap
+            ? `${
+                (t.architecture.layerLabels as Record<string, string>)[pendingTechSwap.layer] ??
+                pendingTechSwap.layer
+              }: ${pendingTechSwap.current} → ${formatTechAlternative(pendingTechSwap.next)}. ${
+                t.architecture.confirmSwapMsg
+              }`
+            : ''
+        }
+        confirmLabel={t.architecture.confirmSwapBtn}
+        tone="warning"
+        busy={switchingLayer !== null}
+        onConfirm={() => {
+          const target = pendingTechSwap;
+          setPendingTechSwap(null);
+          if (target) {
+            void handleSwapTechChoice(target.layer, target.next);
+          }
+        }}
+        onCancel={() => setPendingTechSwap(null)}
       />
 
       {/* Confirm Entering Detached Mode on First Manual PUML Save */}
