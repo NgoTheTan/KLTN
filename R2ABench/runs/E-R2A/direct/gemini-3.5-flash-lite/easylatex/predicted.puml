@@ -1,0 +1,63 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam node {
+    BackgroundColor #F8F9FA
+    BorderColor #333333
+}
+skinparam database {
+    BackgroundColor #E9ECEF
+    BorderColor #333333
+}
+skinparam rectangle {
+    BackgroundColor #E2E8F0
+    BorderColor #4A5568
+}
+
+title EasyLaTex System Architecture Diagram
+
+actor "General / Registered User\n(Browser / WebSocket)" as User
+
+node "Client Tier (Modern Browsers)" {
+    rectangle "Web UI Interface\n(HTML5 / CSS / JS)\n- Registration & Login\n- Project & Group Mgmt\n- Drag-and-Drop Upload\n- LaTex Editor\n- Real-time Preview\n- Version Tree & Export" as WebUI
+}
+
+node "Web Server & API Gateway Tier" {
+    rectangle "Web Server\n(Nginx / Apache)" as WebServer
+    rectangle "API Gateway / Security Filter\n- HTTP/REST API Router\n- WebSocket Handler\n- Authentication & Authorization\n- Anti-SQLi / XSS / CSRF" as APIGateway
+}
+
+node "Application & Business Logic Tier" {
+    rectangle "User & Access Control Module\n- Registration, Login, Recovery\n- Permission Control (Owner/Collaborator)" as UserModule
+    rectangle "Project & Collaboration Module\n- Projects & Workspaces\n- Groups & Sharing\n- Version Control & Comments" as ProjectModule
+    rectangle "File Processing & Ingestion Module\n- Drag-and-drop / File Selection\n- Format Parser (PDF, CSV, Excel, Images)" as FileModule
+    rectangle "AI Recognition Module\n- Handwritten & Image OCR\n- Formula & Table Extraction\n- LaTex Code Generator" as AIModule
+    rectangle "Rendering & Export Module\n- Real-time LaTex Renderer\n- PDF, Source, PNG, JPEG Exporter" as RenderModule
+}
+
+node "External / Auxiliary Engines" {
+    rectangle "LaTex Compilation Engine\n(TeX Live / MiKTeX / Overleaf-compatible)" as LatexEngine
+}
+
+database "Data Tier" {
+    database "Relational Database\n(MySQL / PostgreSQL)\n- Users & Groups\n- Projects & Workspaces\n- Version Trees & Comments\n- File Paths & Metadata" as DB
+}
+
+' Connections
+User --> WebUI : Uses (Chrome, Firefox, Safari, Edge)
+WebUI --> WebServer : HTTP/REST & WebSocket
+WebServer --> APIGateway : Forward requests
+
+APIGateway --> UserModule : Routes auth/user requests
+APIGateway --> ProjectModule : Routes project/version requests
+APIGateway --> FileModule : Routes file uploads
+APIGateway --> AIModule : Routes recognition requests
+APIGateway --> RenderModule : Routes render/export requests
+
+UserModule --> DB : CRUD User/Auth Data
+ProjectModule --> DB : CRUD Project/Version/Group Data
+FileModule --> DB : Store file paths & metadata
+AIModule --> LatexEngine : Generates/Validates LaTex syntax
+RenderModule --> LatexEngine : Compiles & Renders Preview/Export
+
+@enduml

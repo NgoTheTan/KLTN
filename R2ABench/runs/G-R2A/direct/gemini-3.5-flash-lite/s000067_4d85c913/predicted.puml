@@ -1,0 +1,33 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam componentStyle uml2
+
+actor "CLI Operator / Integrator" as User
+
+package "Userspace" {
+    component "CLI Entry Point\n(Trace Command)" as CLI
+    component "Event Configuration\nMetadata (Proto/JSON)" as ConfigMeta
+    component "Code Generator" as Generator
+    component "Userspace Tracer\n(Event Dispatcher)" as Tracer
+
+    CLI --> Tracer : "Registers ProgramID, Pids, ELFPath"
+    ConfigMeta --> Generator : "Reads metadata\n(position, type, name...)"
+    Generator --> CLI : "Generates eBPF handler source"
+}
+
+package "Linux Kernel Space" {
+    component "Main eBPF Program\n(kprobe / kretprobe hooks)" as MainProbe
+    component "Handler Maps\n(handle_NAME_progs\nhandle_NAME_progs_ret)" as HandlerMaps
+    component "Handler eBPF Programs\n(kprobe/handle_NAME\nkretprobe/handle_NAME)" as HandlerProbes
+    component "Perf-based Event Channel" as PerfChannel
+
+    MainProbe --> HandlerMaps : "Selects handler via process context"
+    HandlerMaps --> HandlerProbes : "Invokes handler"
+    HandlerProbes --> PerfChannel : "Emits events with common header"
+}
+
+User --> CLI : "Invokes trace command"
+CLI --> MainProbe : "Installs probes via gobpf"
+PerfChannel --> Tracer : "Delivers syscall, file, & network events"
+
+@enduml

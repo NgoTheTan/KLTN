@@ -1,0 +1,112 @@
+@startuml
+top to bottom direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam componentStyle uml2
+
+actor "Player / Guest" as Player
+actor "Community Administrator" as Admin
+
+package "Client Layer (Vue.js / Nuxt.js SSR)" {
+    component "Client Web Application" as ClientApp {
+        [User Profile & Auth UI] as AuthUI
+        [Community Interaction UI] as CommunityUI
+        [Game Engine UI] as GameUI
+        [Admin Governance UI] as AdminUI
+        [Favorites & Notification UI] as NotifUI
+    }
+}
+
+Player --> AuthUI : Register, Login, Profile (FR-001..FR-010)
+Player --> CommunityUI : Browse, Post, Comment, Search (FR-016..FR-027)
+Player --> GameUI : New Game, Saves, Background, Choices (FR-034..FR-040)
+Player --> NotifUI : Favorites & Notification Center (FR-028..FR-033)
+Admin --> AdminUI : User/Post Governance, Review, Ban/Restore (FR-011..FR-015, FR-042..FR-043)
+
+package "Infrastructure / Deployment Topology (Kubernetes Cluster & Docker Containers)" {
+
+    package "Go Application Backend (Iris Framework Platform)" {
+        component "API Gateway & Session Middleware" as APIRouter
+
+        package "Business Logic Components" {
+            component "User & Auth Management Component" as UserComp
+            component "Community & Content Governance Component" as CommunityComp
+            component "Admin & Review Component" as AdminComp
+            component "Notification & Favorites Component" as NotifFavComp
+            component "Game Core & Save Management Component" as GameComp
+            component "LLM & AIGC Integration Component" as AIComp
+        }
+
+        component "Data Access Layer (Gorm ORM)" as GormORM
+    }
+
+    package "Data Storage Layer" {
+        database "MySQL Database" as MySQLDB {
+            frame "User Data" {
+                [User Accounts & Roles]
+                [User Profiles & History]
+            }
+            frame "Community Data" {
+                [Posts & Shared Saves]
+                [Comments & Replies]
+                [Favorites Records]
+                [Notification Logs]
+                [Review Records & Reports]
+            }
+            frame "Game Data" {
+                [Game Saves Metadata]
+                [Backgrounds & States]
+                [Achievements, Currency & Items]
+            }
+        }
+
+        storage "Cloud / Local File Storage" as FileStorage {
+            [Cloud / Local Save Files]
+            [Screenshots & Media Assets]
+            [AIGC Generated Images & Audio]
+        }
+    }
+}
+
+cloud "External Services & AI Foundation Layer" {
+    component "Large Language Model Engine API" as LLMService
+    component "AIGC Audio/Visual Service" as AIGCService
+    component "Email Dispatch Gateway" as EmailService
+}
+
+' Routing connections
+ClientApp --> APIRouter : HTTP APIs / WebSocket Encrypted Requests (NFR-010)
+
+' Dispatcher to Business Components
+APIRouter --> UserComp
+APIRouter --> CommunityComp
+APIRouter --> AdminComp
+APIRouter --> NotifFavComp
+APIRouter --> GameComp
+
+' Component Inter-communications
+UserComp --> EmailService : Send Verification Code
+CommunityComp --> NotifFavComp : Trigger Notification Events (FR-031)
+AdminComp --> CommunityComp : Manage Content & Publish Reviews (FR-015)
+AdminComp --> UserComp : Ban / Restore Users (FR-043)
+GameComp --> CommunityComp : Share Game Save to Post (FR-038)
+GameComp --> AIComp : Request Script Reasoning & Choice Processing (FR-040)
+
+' AI Engine Integration
+AIComp --> LLMService : Model Reasoning for Plot/Events (AD-004, NFR-030)
+AIComp --> AIGCService : Generate Audio/Visual Feedback (NFR-032)
+
+' Data Access via GORM
+UserComp --> GormORM
+CommunityComp --> GormORM
+AdminComp --> GormORM
+NotifFavComp --> GormORM
+GameComp --> GormORM
+
+GormORM --> MySQLDB : Relational Queries & Transactions
+
+' Data Storage Relationships
+GameComp --> FileStorage : Save File Serialization & Recovery (FR-034, NFR-007)
+AIComp --> FileStorage : Store Generated Media Feedback (DR-013)
+
+@enduml

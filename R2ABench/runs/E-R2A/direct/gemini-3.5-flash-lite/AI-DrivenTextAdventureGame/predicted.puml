@@ -1,0 +1,51 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam DefaultTextAlignment center
+skinparam NodeBackgroundColor #F4F6F8
+skinparam NodeBorderColor #333333
+skinparam DatabaseBackgroundColor #E1F5FE
+skinparam DatabaseBorderColor #01579B
+skinparam ComponentBackgroundColor #FFF9C4
+skinparam ComponentBorderColor #FBC02D
+
+title AI-Driven Text Adventure Game and Community Platform - System Architecture
+
+node "Client Environment (Docker Container / Browser)" as ClientEnv {
+    [Vue.js / Nuxt.js Frontend Client] as Frontend
+}
+
+node "Kubernetes Cluster / Server Deployment" as K8sCluster {
+    
+    node "API Gateway / Web Layer" as GatewayLayer {
+        [Iris Web Framework (Go)] as IrisApp
+    }
+
+    node "Core Application Services" as AppServices {
+        [Game & LLM Reasoning Service] as GameService
+        [Community & Social Service] as CommunityService
+        [Administration & Governance Service] as AdminService
+        [Notification & Favorites Service] as NotificationService
+    }
+}
+
+cloud "External LLM Provider" as LLMCloud {
+    [Large Language Model API] as LLMAPI
+}
+
+database "MySQL Database Storage" as DBStorage {
+    [MySQL Database (Gorm ORM)] as MySQL
+}
+
+ClientEnv --> GatewayLayer : HTTP / WebSocket
+IrisApp --> GameService : Internal Routing
+IrisApp --> CommunityService : Internal Routing
+IrisApp --> AdminService : Internal Routing
+IrisApp --> NotificationService : Internal Routing
+
+GameService --> LLMAPI : Model Reasoning / AIGC Generation
+GameService --> MySQL : Persistence (Saves, States, Items)
+CommunityService --> MySQL : Persistence (Posts, Comments, Replies, Search)
+AdminService --> MySQL : Persistence (Reports, Bans, Governance)
+NotificationService --> MySQL : Persistence (Favorites, Notifications)
+
+@enduml

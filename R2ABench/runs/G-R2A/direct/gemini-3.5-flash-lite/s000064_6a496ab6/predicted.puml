@@ -1,0 +1,75 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "End Users\n(Native Mobile Apps)" as EndUser
+actor "Administrators\n(Admin Web App)" as AdminUser
+actor "Operations Engineers" as OpsEngineer
+
+package "Client Access Layer" {
+  component "Gateway / BFF Layer\n(Node.js-style structure)" as Gateway
+}
+
+package "GCP Cloud Infrastructure" {
+  component "Load Balancer" as LoadBalancer
+  
+  package "GKE Cluster (Container Services)" {
+    component "Auth API" as AuthSvc
+    component "User Management API\n(Golang)" as UserSvc
+    component "Book Management API" as BookSvc
+    component "EC Site API" as ECSiteSvc
+    component "Support API" as SupportSvc
+    component "Administration API" as AdminSvc
+    component "Notification API\n(Push & Email)" as NotificationSvc
+  }
+
+  package "GCE VM Operations" {
+    component "VM Admin & TLS Tooling\n(Let's Encrypt / DNS-01)" as VMOps
+  }
+
+  database "MySQL\n(User, Book, EC Data)" as MySQL
+  database "NoSQL Storage\n(Message Management)" as NoSQL
+  database "Object Storage\n(Thumbnails & Objects)" as ObjectStore
+}
+
+package "External Services" {
+  component "Firebase Authentication" as FirebaseAuth
+  component "External Book-Search API" as BookSearchAPI
+  component "Stripe Payment Service" as StripeAPI
+  component "Push Notification Provider" as PushProvider
+  component "Email Notification Provider" as EmailProvider
+}
+
+' Client connections
+EndUser --> LoadBalancer
+AdminUser --> LoadBalancer
+LoadBalancer --> Gateway
+
+' Gateway routing
+Gateway --> AuthSvc
+Gateway --> UserSvc
+Gateway --> BookSvc
+Gateway --> ECSiteSvc
+Gateway --> SupportSvc
+Gateway --> AdminSvc
+
+' Internal service dependencies & external integrations
+AuthSvc --> FirebaseAuth
+UserSvc --> MySQL
+BookSvc --> MySQL
+BookSvc --> BookSearchAPI
+ECSiteSvc --> MySQL
+ECSiteSvc --> StripeAPI
+SupportSvc --> NoSQL
+NotificationSvc --> PushProvider
+NotificationSvc --> EmailProvider
+
+' Data storage mappings
+UserSvc --> ObjectStore : Thumbnails
+BookSvc --> ObjectStore : Thumbnails
+
+' Operations
+OpsEngineer --> VMOps
+OpsEngineer --> LoadBalancer
+
+@enduml

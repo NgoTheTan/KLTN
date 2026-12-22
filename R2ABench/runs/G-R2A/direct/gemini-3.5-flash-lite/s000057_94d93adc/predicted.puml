@@ -1,0 +1,48 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "End User" as user
+actor "Maintainer / Operator" as admin
+
+rectangle "Client Environment (Browser)" {
+  component "React Frontend UI" as frontend {
+    component "Audio Playback & Waveform UI" as player
+    component "Upload & Form UI" as forms
+    component "Follow & Feed UI" as social
+  }
+  component "Redux State Management" as redux
+}
+
+rectangle "Server Environment" {
+  component "Node / Express Backend" as backend {
+    component "User / Auth API" as authApi
+    component "Sound API" as soundApi
+    component "Follow & Feed API" as feedApi
+  }
+  database "PostgreSQL Database" as db
+}
+
+cloud "Cloudinary Media Platform" as cloudinary {
+  component "Audio & Image Storage" as mediaStorage
+}
+
+user --> frontend : Interacts with UI (Play, Upload, Follow, Scrub)
+admin --> frontend : Configures environment values
+
+frontend --> redux : Dispatches actions / Manages state
+player --> redux : Persists playback state across navigation
+forms --> redux : Manages form validation state
+
+frontend --> cloudinary : Direct media upload (Audio/Images)
+cloudinary --> frontend : Returns hosted media URLs
+
+frontend --> backend : HTTP fetch requests (API Base URL)
+
+backend --> authApi : Handles users & sessions
+backend --> soundApi : Handles sound records & deletion
+backend --> feedApi : Handles follow relationships & feeds
+
+backend --> db : Persists application records & media URL references
+
+@enduml

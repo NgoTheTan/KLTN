@@ -1,0 +1,38 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+actor "Telegram Client" as Client
+
+node "Teamgram Server System (Go)" {
+  [Client Access Layer / MTProto Interface] as AccessLayer
+  [BFF / Access-Facing Services] as BFF
+  [Business & Messaging Services] as BusinessLayer
+  [Media Wrapper (Optional)] as MediaWrapper
+}
+
+node "External Infrastructure" {
+  database "MySQL" as MySQL
+  database "Redis" as Redis
+  node "etcd" as etcd
+  node "Kafka" as Kafka
+  database "MinIO" as MinIO
+}
+
+node "Optional External Tools" {
+  [FFmpeg / FFProbe] as FFmpegTools
+}
+
+Client --> AccessLayer : MTProto / Encrypted Sessions
+AccessLayer --> BFF : Internal RPC / Service Messages
+BFF --> BusinessLayer : Domain Processing\n(Registration, Verification, Salts, Sessions)
+
+BusinessLayer --> MySQL : Persistence (Data/Users)
+BusinessLayer --> Redis : Caching / Session state
+BusinessLayer --> etcd : Service Discovery / Config
+BusinessLayer --> Kafka : Asynchronous Events / Sync
+BusinessLayer --> MinIO : Object Storage
+
+MediaWrapper ..> FFmpegTools : Uses (if enabled)
+BusinessLayer ..> MediaWrapper : Optional Media Processing
+@enduml

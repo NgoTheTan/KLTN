@@ -1,0 +1,67 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Logging Producer" as Producer
+actor "Visualization User" as User
+
+rectangle "HypnoLog Server" {
+    node "Node.js / Express Runtime" {
+        component "HTTP Server" as HttpServer
+        component "Express App" as ExpressApp {
+            folder "Public Web Directory" {
+                file "client.html" as ClientHtml
+            }
+        }
+        component "JSON Body Parser (50mb limit)" as BodyParser
+        component "Logger Routes" as LoggerRoutes {
+            rectangle "/logger/in" as InEndpoint
+            rectangle "/logger/status" as StatusEndpoint
+        }
+        component "Socket.IO Server" as SocketServer
+    }
+}
+
+rectangle "Browser Client" {
+    component "Socket.IO Client" as SocketClient
+    component "Ajv Schema Validator" as AjvValidator
+    component "Received-Data List & State" as DataState
+    
+    rectangle "Display Window Dispatcher" as WindowDispatcher {
+        component "Default Window" as DefaultWindow
+    }
+    
+    rectangle "Visualizer Dispatcher" as VizDispatcher {
+        component "Visualizer Plugins" as VizPlugins {
+            artifact "canDisplay(obj)" as CanDisplay
+            artifact "display(obj, cb)" as Display
+        }
+        component "HypnoLog-error Handler" as ErrorHandler
+    }
+}
+
+Producer --> HttpServer : HTTP POST (JSON / Content-Type: application/json)
+HttpServer --> ExpressApp
+ExpressApp --> BodyParser
+BodyParser --> LoggerRoutes
+
+InEndpoint --> SocketServer : Forward parsed log object
+StatusEndpoint --> Producer : HTTP 200 Success
+
+User --> ClientHtml : Accesses via browser (Default port 7000)
+ClientHtml --> SocketClient : Connects to same-origin
+SocketServer --> SocketClient : Socket.IO 'notification' event
+
+SocketClient --> AjvValidator : Validate against HypnoLog Schema
+AjvValidator --> DataState : Valid object
+AjvValidator --> ErrorHandler : Invalid object -> HypnoLog-error object
+ErrorHandler --> DataState : Wrapped error object
+
+DataState --> WindowDispatcher : Send to registered windows
+WindowDispatcher --> DefaultWindow
+DefaultWindow --> VizDispatcher : Pass log object
+VizDispatcher --> CanDisplay : Evaluate order
+VizDispatcher --> Display : Call first match -> DOM Element
+Display --> User : Rendered visual element (Tags, Name, Data)
+
+@enduml

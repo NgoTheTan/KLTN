@@ -1,0 +1,79 @@
+@startuml
+top to bottom direction
+skinparam componentStyle uml2
+skinparam packageStyle frame
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+actor "Epidemiological Form Filler" as Filler
+actor "Epidemiological Analyst" as Analyst
+
+package "Client Layer (Front-End Web Application)" {
+    component [Epidemiological Reporting UI] as ReportingUI
+    component [Case Management UI] as CaseMgmtUI
+    component [Individual Case Analysis UI] as IndivAnalysisUI
+    component [Overall Analysis & Outbreak Overview UI] as OverallAnalysisUI
+    component [Map & Geo Visualization Component] as MapComponent
+}
+
+package "Security & Traffic Control Layer" {
+    component [IP Cooldown & Rate Limiter\n(NFR-005)] as RateLimiter
+    component [Personal Info Query Encryption\n(NFR-004)] as EncryptionModule
+}
+
+package "Backend Application Layer" {
+    component [Case Management Service] as CaseService
+    component [Itinerary & Spatial-Temporal Query Service] as ItineraryService
+    component [Data Quality Validation Service\n(DR-008)] as DataQualityService
+    component [Algorithm & Analytics Module\n(AD-002, FR-012, FR-013)] as AlgoModule
+}
+
+package "Data & Infrastructure Layer" {
+    database "Backend Database\n(Cases, Itineraries, Associations)" as MainDB
+    database "Backup Server Deployment\n(NFR-003, C-005)" as BackupServer
+}
+
+package "External Services" {
+    component [Map Service / GIS Provider\n(AD-003)] as MapService
+}
+
+' User Interaction Connections
+Filler --> ReportingUI : Enters basic info, disease, itinerary & imported cases
+Filler --> CaseMgmtUI : Queries, completes & edits case information
+
+Analyst --> CaseMgmtUI : Searches, sorts & filters case list
+Analyst --> IndivAnalysisUI : Analyzes case itineraries & relationship graphs
+Analyst --> OverallAnalysisUI : Views regional flow maps, clustering & outbreak stats
+
+' UI to Security Layer
+ReportingUI --> RateLimiter
+CaseMgmtUI --> RateLimiter
+IndivAnalysisUI --> RateLimiter
+OverallAnalysisUI --> RateLimiter
+
+RateLimiter --> EncryptionModule
+EncryptionModule --> CaseService
+EncryptionModule --> ItineraryService
+EncryptionModule --> AlgoModule
+
+' UI to Map Integration
+ReportingUI ..> MapComponent : Address confirmation (FR-003)
+IndivAnalysisUI ..> MapComponent : Displays daily itinerary paths (FR-009)
+OverallAnalysisUI ..> MapComponent : Displays regional flow & heat maps (FR-012, FR-014)
+MapComponent --> MapService : Fetches maps & location geocoding
+
+' Application Layer Logic
+CaseService --> DataQualityService : Validates case input & completeness
+CaseService --> MainDB : Stores & manages case records (FR-001, FR-004)
+
+ItineraryService --> MainDB : Queries high-risk location prompts & spatial-temporal thresholds (FR-002, FR-010)
+
+AlgoModule --> DataQualityService : Verifies data readiness before graph/chart generation
+AlgoModule --> MainDB : Reads historical case & trajectory data
+AlgoModule --> IndivAnalysisUI : Generates Case Relationship Graphs (FR-011)
+AlgoModule --> OverallAnalysisUI : Generates Flow Maps, Clustering Graphs & Statistical Charts (FR-012 to FR-018)
+
+' Failover Strategy
+MainDB .right.> BackupServer : Replication & 20-min Failover Switching
+
+@enduml

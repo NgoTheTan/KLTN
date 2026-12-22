@@ -1,0 +1,142 @@
+@startuml
+skinparam componentStyleuml2
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName "SansSerif"
+skinparam backgroundColor #FFFFFF
+
+title System Architecture - "Zhiyan Tongjie" (智研通界) Platform
+
+actor "Platform Users\n(Visitors, Scholars, Inst Admins,\nExpert Reviewers, System Admins)" as Users
+cloud "External Academic Databases\n(Public Academic Repositories)" as ExtDB
+
+package "Presentation Layer" {
+  [Vue 3.3 Web Frontend] as Frontend
+}
+
+package "Application Layer (Python / Django 4.2 LTS)" {
+  package "User & Profile Management" {
+    [Account & Session Module\n(FR-001, FR-002)] as AccountModule
+    [Scholar Certification & Portal Module\n(FR-003, FR-004, FR-005)] as PortalModule
+  }
+  
+  package "Literature Discovery & Recommendation" {
+    [Multidimensional Search Module\n(FR-006, FR-009)] as SearchModule
+    [Conversational Multi-turn Search\n(FR-008)] as ContextSearchModule
+    [Personalized & Cross-Disciplinary Recommendation\n(FR-010, FR-011)] as RecModule
+  }
+  
+  package "Achievement & Institution Governance" {
+    [Classification & Claiming Module\n(FR-012, FR-013)] as ClaimModule
+    [Dispute Resolution Subsystem\n(Preliminary, Expert & Final Review)\n(FR-014)] as DisputeModule
+    [Institution Hierarchy & Membership Management\n(FR-015, FR-016)] as InstModule
+  }
+  
+  package "Interaction & Collaboration" {
+    [Moderated Discussion & Q&A Module\n(FR-017, FR-018)] as DiscussionModule
+    [Encrypted Private Messaging\n(FR-019)] as MessagingModule
+    [Following, Annotations & Report Sharing\n(FR-020, FR-021)] as SocialCollabModule
+  }
+
+  package "Administration & Moderation" {
+    [Review Queue & Content Moderation\n(Admin Functions)] as AdminModule
+  }
+}
+
+package "Support Layer (Shared Services)" {
+  [Semantic & Multilingual Service\n(Term Mapping & Translation Support: ZH, EN, JA, DE)\n(FR-007, NFR-009)] as SemanticService
+  
+  [User Profiling & Personalization Engine\n(Behavior Analytics & Preference Rules)] as ProfileService
+  
+  [Authorization & Disclosure Service\n(Role & Inst Scope Enforcement, Delayed Disclosure Delay)\n(FR-026, FR-027, NFR-005)] as AuthDisclosureService
+  
+  [Academic Integrity & Analysis Service\n(Plagiarism Check, Blacklist Filtering, Hotspot Reports)\n(FR-025, FR-028)] as IntegrityAnalysisService
+}
+
+package "Infrastructure Layer" {
+  package "Data Acquisition & Synchronization" {
+    [APIs & Web Crawlers\n(FR-022)] as AcquisitionEngine
+    [Data Normalization & Deduplication\n(FR-023)] as NormalizationEngine
+    [Daily Incremental Synchronization Engine\n(FR-024)] as SyncEngine
+  }
+
+  package "Persistence Layer" {
+    database "MySQL 8.0 Cluster\n(Structured Records: Users, Claims, Hierarchies, Metadata)\n(C-003, DR-001 to DR-006)" as MySQLCluster
+    
+    storage "Unstructured Content Store\n(Full-text Literature, Attachments, Reports)\n(C-003, NFR-007)" as DocumentStore
+    
+    database "Search Index & Conversational Context Cache\n(Fast Retrieval & Session Context)" as SearchCacheIndex
+  }
+
+  package "Backup & Recoverability Infrastructure" {
+    [Backup & Recovery Subsystem\n(Daily Full, Hourly Incremental, 30-day Retention)\n(NFR-006, DR-011)] as BackupService
+  }
+}
+
+' User and Web Client Interactions
+Users --> Frontend : Encrypted HTTPS Browser Interaction (NFR-004, NFR-008)
+
+' Frontend to Application Layer
+Frontend --> AccountModule
+Frontend --> PortalModule
+Frontend --> SearchModule
+Frontend --> ContextSearchModule
+Frontend --> RecModule
+Frontend --> ClaimModule
+Frontend --> DisputeModule
+Frontend --> InstModule
+Frontend --> DiscussionModule
+Frontend --> MessagingModule
+Frontend --> SocialCollabModule
+Frontend --> AdminModule
+
+' Application Layer to Support Layer Dependencies
+SearchModule --> SemanticService
+ContextSearchModule --> SemanticService
+RecModule --> ProfileService
+
+ClaimModule --> AuthDisclosureService
+ClaimModule --> IntegrityAnalysisService
+DisputeModule --> AuthDisclosureService
+InstModule --> AuthDisclosureService
+
+DiscussionModule --> AuthDisclosureService
+MessagingModule --> AuthDisclosureService
+SocialCollabModule --> AuthDisclosureService
+
+PortalModule --> ProfileService
+AdminModule --> IntegrityAnalysisService
+AdminModule --> AuthDisclosureService
+
+' Data Acquisition Flow
+ExtDB <.. AcquisitionEngine : API Fetch & Crawling (FR-022)
+AcquisitionEngine --> NormalizationEngine : Raw Metadata
+NormalizationEngine --> SyncEngine : Standardized Records
+SyncEngine --> MySQLCluster : Daily Incremental Update (FR-024)
+SyncEngine --> SearchCacheIndex : Index Update
+
+' Shared Services to Persistence
+SemanticService ..> SearchCacheIndex : Semantic Query Match
+ProfileService ..> MySQLCluster : User Behavior Logs
+IntegrityAnalysisService ..> MySQLCluster : Misconduct Checks & Analysis Results
+IntegrityAnalysisService ..> DocumentStore : Draft Comparison
+AuthDisclosureService ..> MySQLCluster : Access Rules & Release Dates
+
+' Application Layer to Persistence Layer
+AccountModule --> MySQLCluster
+PortalModule --> MySQLCluster
+SearchModule --> SearchCacheIndex
+SearchModule --> MySQLCluster
+ClaimModule --> MySQLCluster
+DisputeModule --> MySQLCluster
+InstModule --> MySQLCluster
+DiscussionModule --> MySQLCluster
+MessagingModule --> MySQLCluster
+SocialCollabModule --> MySQLCluster
+SocialCollabModule --> DocumentStore
+
+' Backup & Recovery Dependencies
+BackupService ..> MySQLCluster : Full & Incremental Backups
+BackupService ..> DocumentStore : Content Backups
+
+@enduml

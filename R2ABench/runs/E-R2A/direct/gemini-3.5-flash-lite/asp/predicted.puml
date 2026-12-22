@@ -1,0 +1,73 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultTextAlignment center
+skinparam NodePadding 10
+skinparam RankSep 40
+skinparam LayerSep 40
+
+title Zhiyan Tongjie (智研通界) - System Architecture Diagram
+
+' Clients
+package "Client Layer" {
+  [Browser (Chrome, Edge, Firefox)] as Browser
+}
+
+' Application Layer
+package "Application Layer (Vue 3.3 / Django 4.2 LTS)" {
+  [Web Frontend (Vue 3.3)] as Frontend
+  [API & Business Logic (Django 4.2 LTS)] as Backend
+  [Authentication & Session Manager] as AuthManager
+  [Search & Retrieval Service] as SearchService
+  [Achievement & Claim Manager] as AchievementManager
+  [Institution & Membership Manager] as InstManager
+  [Interaction & Collaboration Service] as CollabService
+}
+
+' Support Layer
+package "Support Layer (Shared Services)" {
+  [Semantic Processing & Translation] as SemanticService
+  [Profiling & Personalization Engine] as ProfileEngine
+  [Security, Authorization & Misconduct Detection] as SecurityService
+  [Academic Analysis & Reporting Service] as AnalysisService
+}
+
+' Infrastructure Layer
+package "Infrastructure Layer" {
+  [Compute & Execution Environment] as ComputeEnv
+  [Data Acquisition & Crawler Engine] as CrawlerEngine
+  database "MySQL 8.0 Cluster (Structured Data)" as MySQLDB
+  database "Unstructured Storage (Academic Content / Files)" as UnstructuredStore
+  database "Backup & Recovery Storage" as BackupStore
+}
+
+' Connections
+Browser --> Frontend : HTTP / HTTPS (Encrypted)
+Frontend --> Backend : REST API / JSON
+
+Backend --> AuthManager
+Backend --> SearchService
+Backend --> AchievementManager
+Backend --> InstManager
+Backend --> CollabService
+
+Backend --> SemanticService : Uses
+Backend --> ProfileEngine : Uses
+Backend --> SecurityService : Uses
+Backend --> AnalysisService : Uses
+
+SearchService --> SemanticService
+SearchService --> ProfileEngine
+AchievementManager --> SecurityService
+InstManager --> SecurityService
+CollabService --> SecurityService
+
+CrawlerEngine --> ComputeEnv : Driven By
+Backend --> MySQLDB : Relational Data
+Backend --> UnstructuredStore : Unstructured Content
+CrawlerEngine --> MySQLDB : Normalized Data
+AnalysisService --> MySQLDB : Reads/Writes Metrics
+SecurityService --> MySQLDB : Audit & Blacklist
+
+Backend --> BackupStore : Full & Incremental Backups (NFR-006)
+
+@enduml

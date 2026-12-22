@@ -1,0 +1,79 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+title Tengine Lite - System Architecture Diagram
+
+package "Client & Application Layer" {
+    [Example Applications\n(Classification, Detection, Segmentation, OCR, etc.)] as Examples
+    [C API Integrators] as CApp
+    [C++ API Users] as CppApp
+    [Python API Users] as PyApp
+}
+
+package "API Layer" {
+    [C API Surface\n(Original Tengine Compatible)] as C_API
+    [C++ API Documentation Entry] as Cpp_API
+    [Python API Documentation Entry] as Py_API
+}
+
+package "Model Conversion Tooling" {
+    [Linux Pre-compiled Conversion Tool] as LinuxConverter
+    [Browser-Local WebAssembly Converter] as WebConverter
+}
+
+package "Core Architecture Modules" {
+    package "scheduler" {
+        [Scheduler & Execution Engine\n(NNIR, Computation Graphs, Resources)] as Scheduler
+    }
+    
+    package "device" {
+        [Device Backend\n(NN Operators Backend)] as Device
+    }
+    
+    package "operator" {
+        [Operator Module\n(Registration & Initialization)] as Operator
+    }
+    
+    package "serializer" {
+        [Serializer Module\n(Binary tmfile Decoder)] as Serializer
+    }
+}
+
+package "Build & Deployment" {
+    [CMake Build System] as CMake
+}
+
+package "Local Data Assets" {
+    file "Model Files & tmfile" as Models
+    file "Image Files" as Images
+}
+
+' Relationships & Flow
+CApp --> C_API
+CppApp --> Cpp_API
+PyApp --> Py_API
+
+C_API --> Scheduler
+Cpp_API --> Scheduler
+Py_API --> Scheduler
+
+Examples --> C_API
+Examples --> Models : consumes
+Examples --> Images : consumes
+
+Scheduler --> Serializer : decodes tmfile
+Scheduler --> Operator : manages operators
+Scheduler --> Device : executes on backend
+
+Serializer --> Models : accepts binary tmfile
+
+LinuxConverter --> Models : converts
+WebConverter --> Models : converts locally via Wasm
+
+CMake ..> Scheduler : builds
+CMake ..> Device : builds
+CMake ..> Operator : builds
+CMake ..> Serializer : builds
+
+@enduml

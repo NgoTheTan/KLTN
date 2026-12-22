@@ -1,0 +1,134 @@
+@startuml
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam roundCorner 8
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+skinparam node {
+    BackgroundColor #F8F9FA
+    BorderColor #6C757D
+    FontColor #212529
+    FontStyle bold
+}
+
+skinparam component {
+    BackgroundColor #E9ECEF
+    BorderColor #495057
+    FontColor #212529
+}
+
+skinparam database {
+    BackgroundColor #E8F4F8
+    BorderColor #17A2B8
+    FontColor #0C5460
+}
+
+skinparam queue {
+    BackgroundColor #FFF3CD
+    BorderColor #FFC107
+    FontColor #856404
+}
+
+actor "Music Enthusiast / User" as user
+
+node "Client Tier" {
+    component [Web Frontend\n(Bootstrap / HTML5 / JS)] as Frontend <<C-001>>
+    note right of Frontend
+      * Registration & Login UI
+      * Music Generation UI
+      * Personal Center & Favorites
+      * Search & Hot Charts View
+      * Music Upload & Download UI
+    end note
+}
+
+node "Ingress & Edge Tier (Ubuntu 18.04 LTS)" {
+    component [Nginx 1.19.8 Gateway\nReverse Proxy & Load Balancer] as Nginx <<NFR-020, NFR-025, C-011>>
+}
+
+node "Backend Application Tier (Ubuntu 18.04 LTS)" {
+    package "Golang / Gin Core Services" <<C-002>> {
+        component [Auth & User Service] as UserService
+        component [Score Content Service] as ScoreService
+        component [Hot-Chart & Search Service] as ChartService
+        component [Task Scheduler & Dispatcher] as Scheduler <<FR-016, FR-017>>
+    }
+}
+
+node "Coordination & Messaging Infrastructure" {
+    queue "RabbitMQ 3.8.14\nTask Queues" as RabbitMQ <<C-011>> {
+        component [Generation Task Queue] as Q_Gen
+        component [Daily Training Queue] as Q_Train
+        component [Score Classification Queue] as Q_Class
+        component [Recommendation Queue] as Q_Rec
+    }
+    database "etcd 3.4.15\n(Config & State Coordination)" as etcd <<C-011>>
+}
+
+node "Algorithm Service Tier" {
+    package "Online Algorithm Worker" {
+        component [Music Generation Engine] as AlgoGen <<FR-013>>
+        component [MIDI / ABC Converter & Track Seed Extractor] as FormatEngine <<DR-009, DR-010>>
+    }
+
+    package "Offline / Scheduled Algorithm Workers (Daily 02:00)" {
+        component [GPT-2 Personalized Model Training Engine] as AlgoTrain <<FR-012, DR-011>>
+        component [Score Classification Engine\n(LSTM Representations)] as AlgoClass <<FR-014, DR-012, DR-013>>
+        component [Recommendation Engine\n(Cosine / User Similarity)] as AlgoRec <<FR-015, DR-006>>
+    }
+}
+
+node "Data & Storage Tier (Ubuntu 18.04 LTS)" {
+    database "Relational Database\n(Metadata, Accounts, Favorites, Follows, Logs)" as AppDB <<DR-001..005, DR-014..016>>
+    database "Apache Hadoop HDFS 3.2.2\n(3 Replicas Distributed Storage)" as HDFS <<NFR-021, C-011>> {
+        folder "MIDI & ABC Scores" as StorageScores
+        folder "GPT-2 User Model Checkpoints" as StorageModels
+    }
+}
+
+' Interactions
+user --> Frontend : HTTPS / Browser Interaction
+Frontend --> Nginx : HTTPS (Port 443) <<C-012>>
+Nginx --> UserService : Reverse Proxy / HTTP Load Balancing
+Nginx --> ScoreService : Reverse Proxy / HTTP Load Balancing
+Nginx --> ChartService : Reverse Proxy / HTTP Load Balancing
+Nginx --> Scheduler : Generation Trigger <<FR-005, FR-017>>
+
+UserService --> AppDB : User Credentials, Follows, Auth State
+ScoreService --> AppDB : Score Metadata, Favorites Records
+ScoreService --> HDFS : Read / Write Scores (Upload/Download)
+ChartService --> AppDB : Popularity & Attention Stats
+
+Scheduler --> Q_Gen : Push Generation Task
+Scheduler --> Q_Train : Push Daily Training (02:00)
+Scheduler --> Q_Class : Push Daily Classification (02:00)
+Scheduler --> Q_Rec : Push Daily Recommendation (02:00)
+Scheduler --> etcd : Cluster Coordination & Status Polling
+Scheduler --> AppDB : Task Status, Retries & Audit Logs
+
+Q_Gen --> AlgoGen : Consume Generation Request
+AlgoGen --> FormatEngine : MIDI <-> ABC & Extract 5 Seeds
+AlgoGen --> StorageModels : Load User GPT-2 Model Parameters
+AlgoGen --> StorageScores : Store Generated MIDI/ABC
+AlgoGen --> etcd : Update Task Execution Status
+
+Q_Train --> AlgoTrain : Trigger Fine-Tuning
+AlgoTrain --> StorageScores : Fetch User Playlist Scores
+AlgoTrain --> StorageModels : Save Fine-Tuned GPT-2 Weights
+
+Q_Class --> AlgoClass : Trigger Score Classification
+AlgoClass --> StorageScores : Load Score Batches
+AlgoClass --> AppDB : Store Classification Labels
+
+Q_Rec --> AlgoRec : Trigger Recommendation Calculation
+AlgoRec --> AppDB : Read Favorites / Follows & Write Recommended Lists
+
+note bottom of HDFS
+  Hardware Cluster Environment:
+  4x Virtual Machines (4 vCPU @ 2400MHz, 8GB RAM, 200GB Disk)
+  OS: Ubuntu 18.04 LTS <<C-010, C-011>>
+end note
+
+@enduml

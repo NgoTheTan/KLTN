@@ -1,0 +1,75 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+left to right direction
+
+actor "Simulator Builder" as Builder
+actor "Module Developer" as Dev
+actor "Training User" as Trainer
+actor "Evaluator" as EvaluatorUser
+
+rectangle "User-in-the-box Framework" {
+    package "Configuration & Build" {
+        [YAML Configuration] as YAML
+        [Simulator Builder] as SimBuilder
+        [MuJoCo XML Integration] as MujocoIntegration
+    }
+
+    package "Simulator Core Components" {
+        [Biomechanical Models] as BioModels
+        package "Perception Modules" {
+            [Egocentric Vision] as Vision
+            [Proprioception] as Proprio
+        }
+        [Interaction Tasks] as Tasks
+    }
+
+    package "Runtime & Interfaces" {
+        [OpenAI Gym Interface] as GymInterface
+        [Standalone Simulator Package] as StandalonePkg
+    }
+
+    package "Workflows" {
+        [Reinforcement Learning Training] as RLTraining
+        [Evaluation Runner] as EvalRunner
+    }
+
+    package "File System / Artifacts" {
+        folder "Run Folder" {
+            [Checkpoints Directory] as Checkpoints
+            [Evaluate Output Directory] as EvalOutput
+            [Action Logs] as ActionLogs
+        }
+    }
+}
+
+' Relationships & Dependencies
+Builder --> YAML : configures
+YAML --> SimBuilder : inputs
+SimBuilder --> MujocoIntegration : integrates XML
+MujocoIntegration --> BioModels : loads body XML
+MujocoIntegration --> Tasks : loads task XML
+
+Dev --> BioModels : extends
+Dev --> Vision : extends modality
+Dev --> Proprio : extends modality
+Dev --> Tasks : extends
+
+SimBuilder --> GymInterface : produces
+GymInterface --> StandalonePkg : packages
+
+Trainer --> RLTraining : runs
+RLTraining --> GymInterface : trains on
+RLTraining --> Checkpoints : writes artifacts
+
+EvaluatorUser --> EvalRunner : executes
+EvalRunner --> StandalonePkg : loads simulator
+EvalRunner --> Checkpoints : reads checkpoint
+EvalRunner --> EvalOutput : writes outputs
+EvalRunner --> ActionLogs : writes logs (optional)
+
+BioModels --> GymInterface : action range [-1,1]
+BioModels --> GymInterface : control range [0,1]
+
+@enduml

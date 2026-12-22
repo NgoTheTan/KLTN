@@ -1,0 +1,33 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultTextAlignment center
+skinparam NodeBackgroundColor #F9F9F9
+skinparam DatabaseBackgroundColor #F9F9F9
+skinparam ComponentBackgroundColor #F1F1F1
+
+title Home Recipes - System Architecture Diagram
+
+node "Client Tier" {
+  component "Flutter Client\n(Android, iOS, Web, macOS)" as FlutterClient
+}
+
+node "API & Gateway Tier" {
+  component "gRPC-Gateway\n(HTTP to gRPC Middleware)" as Gateway
+}
+
+node "Backend Tier (Kubernetes / AKS / Docker)" {
+  component "Go gRPC Server" as GrpcServer
+}
+
+artifact "Protocol Buffers\n(.proto contract)" as ProtoContract
+
+' Relationships & Dependencies
+FlutterClient --> Gateway : HTTP / REST (addRecipe, ListAllRecipes,\nListAllIngredientsAtHome, GetAllIngredientsForRecipe)
+FlutterClient --> GrpcServer : gRPC (Native Client)
+Gateway --> GrpcServer : gRPC Protocol Calls
+
+ProtoContract ..> FlutterClient : generates Dart client code
+ProtoContract ..> GrpcServer : generates Go server code
+ProtoContract ..> Gateway : defines API mappings
+
+@enduml

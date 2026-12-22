@@ -1,0 +1,53 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #333333
+skinparam ArrowColor #0056B3
+
+title System Architecture Diagram - Udacity Self-Driving Car Capstone
+
+node "Operating Environment / Execution Context" {
+  [Docker Container] --> [ROS Environment]
+  [Udacity Simulator] --> [launch/styx.launch]
+  [Training Bag Playback] --> [launch/site.launch]
+}
+
+node "Launch Entry Points" {
+  interface "styx.launch (Simulator)" as StyxLaunch
+  interface "site.launch (Site)" as SiteLaunch
+  
+  [Docker Container] --> StyxLaunch : invokes
+  [Docker Container] --> SiteLaunch : invokes
+}
+
+node "ROS Multi-Node Architecture" {
+  
+  package "Perception Subsystem" {
+    [Traffic Light Detector / Classifier]
+  }
+  
+  package "Planning Subsystem" {
+    [Waypoint Loader]
+    [Waypoint Updater]
+  }
+  
+  package "Control Subsystem" {
+    [Waypoint Follower]
+    [Drive-by-Wire (DBW) Node]
+  }
+
+  StyxLaunch --> [Waypoint Loader]
+  SiteLaunch --> [Traffic Light Detector / Classifier]
+
+  ' ROS Topics Data Exchange
+  [Traffic Light Detector / Classifier] --> [Waypoint Updater] : traffic waypoint
+  [Waypoint Loader] --> [Waypoint Updater] : base waypoints
+  [Waypoint Updater] --> [Waypoint Follower] : final waypoints
+  
+  [Waypoint Follower] --> [Drive-by-Wire (DBW) Node] : twist command
+  [Drive-by-Wire (DBW) Node] --> [Udacity Simulator] : vehicle command (throttle, steering, brake)
+  
+  [Udacity Simulator] --> [Waypoint Follower] : current pose
+}
+
+@enduml

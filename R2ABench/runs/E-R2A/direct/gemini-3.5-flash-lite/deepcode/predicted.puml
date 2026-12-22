@@ -1,0 +1,84 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #CED4DA
+skinparam ArrowColor #6C757D
+skinparam ComponentBackgroundColor #E9ECEF
+skinparam ComponentBorderColor #ADB5BD
+
+left to right direction
+
+actor "Client / Browser\n(Vue 3, HTML5)" as Client
+
+node "Infrastructure / Edge Layer" {
+  component "DNS / CDN" as CDN
+  component "Nginx Reverse Proxy" as Nginx
+  component "Firewall" as Firewall
+}
+
+node "Presentation & Proxy Layer" {
+  component "Vue 3 Front-End Application" as Frontend
+}
+
+node "Business Layer (Spring Boot 3.1.2)" as Backend {
+  component "Filters & Interceptors\n(JWT / OAuth 2.0 Auth)" as AuthFilter
+  component "User & Permission Module" as UserMod
+  component "Problem & Solution Module" as ProblemMod
+  component "Forum Interaction Module" as ForumMod
+  component "AI-Assisted Learning Module\n(LangChain4j)" as AIMod
+  component "Judging Integration Client" as JudgeClient
+  component "SMTP Mail Service" as MailService
+}
+
+node "Access & Storage Layer" {
+  database "MySQL 5.7.44\n(Business Data)" as MySQL
+  database "Redis 7.4.6\n(Cache & High-Frequency)" as Redis
+  folder "MinIO\n(Object Storage)" as MinIO
+}
+
+node "Judging Subsystem" {
+  component "JudgeHost\n(Task Scheduling & Queue)" as JudgeHost
+  component "JudgeCore\n(Docker, seccomp Sandbox)" as JudgeCore
+}
+
+node "External AI Service" {
+  component "LLM Provider" as LLM
+}
+
+node "Operations & Monitoring" {
+  component "Prometheus & Grafana" as Monitoring
+  component "GitLab CI/CD & Kubernetes" as DevOps
+}
+
+Client --> CDN : Static Resources
+Client --> Nginx : HTTPS Request
+Nginx --> Firewall
+Firewall --> Frontend : Serve SPA
+Frontend --> Nginx : RESTful API Calls
+Nginx --> AuthFilter : Proxy Requests
+
+AuthFilter --> UserMod
+AuthFilter --> ProblemMod
+AuthFilter --> ForumMod
+AuthFilter --> AIMod
+
+UserMod --> MySQL
+UserMod --> Redis
+ProblemMod --> MySQL
+ProblemMod --> Redis
+ProblemMod --> MinIO
+ForumMod --> MySQL
+ForumMod --> Redis
+AIMod --> MySQL
+AIMod --> LLM : LangChain4j API
+
+ProblemMod --> JudgeClient : Submit Code
+JudgeClient --> JudgeHost : HTTP Request
+JudgeHost --> JudgeCore : Execute Sandbox
+JudgeHost --> MinIO : Fetch Test Cases
+
+UserMod --> MailService : SMTP
+
+Monitoring --> Backend : Collect Metrics
+DevOps --> Backend : Deploy & Scale
+@enduml

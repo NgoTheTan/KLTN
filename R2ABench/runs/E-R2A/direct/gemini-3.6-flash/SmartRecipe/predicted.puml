@@ -1,0 +1,125 @@
+@startuml
+skinparam componentStyle uml2
+skinparam packageStyle rect
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam rectangleBorderColor #555555
+skinparam componentBorderColor #333333
+
+title Smart Recipe System - System Architecture Diagram
+
+package "Client Tier (Mobile Terminals)" {
+    component [Mobile App (Android / iOS)] as MobileApp
+    
+    package "App Interface Components" {
+        component [Login / Identity UI] as AuthUI
+        component [Photo Recognition & Crop UI] as PhotoUI
+        component [Recipe Search & Display UI] as RecipeUI
+        component [Health Center & Diet Plan UI] as HealthUI
+        component [Community & Interaction UI] as CommunityUI
+        component [Admin Management Interface] as AdminUI
+    }
+}
+
+package "Communication Layer" {
+    interface "Ajax / Direct HTTP Interaction" as AjaxAPI
+}
+
+package "Backend Service Layer" {
+    
+    package "Spring Boot Application (Main Business Server)" {
+        package "Control Layer" {
+            component [Auth Controller] as AuthCtrl
+            component [Recipe Controller] as RecipeCtrl
+            component [Health Controller] as HealthCtrl
+            component [Community Controller] as CommCtrl
+            component [Recommendation Controller] as RecCtrl
+            component [Admin Controller] as AdminCtrl
+        }
+
+        package "Service Layer" {
+            component [User & Auth Service] as AuthService
+            component [Recipe Management Service] as RecipeService
+            component [Health & Nutrition Engine] as HealthService
+            component [Community Sharing & Review Service] as CommService
+            component [Intelligent Recommendation Engine] as RecEngine
+            component [Admin Operation Service] as AdminService
+            component [Catering Data Support Service] as CateringService
+        }
+
+        package "Data Access Layer (DAO)" {
+            component [Data Access Objects] as DAO
+        }
+    }
+
+    package "Flask Application (Model Inference Server)" {
+        component [Image Matrix Preprocessor] as ImagePreproc
+        component [Deep Learning Recipe Model] as DLModel
+    }
+}
+
+package "Data Storage Tier" {
+    database "MySQL Database (Structured Data)" as MySQL {
+        storage "User & Admin Accounts" as DB_User
+        storage "Recipes & Ingredients" as DB_Recipe
+        storage "Taboos & Nutrition Data" as DB_Nutrition
+        storage "Health Data & Chronic Diseases" as DB_Health
+        storage "Community & Merchant Info" as DB_Community
+        storage "History & Tracking Records" as DB_History
+    }
+
+    database "Redis (Cache Layer)" as Redis {
+        storage "User Session & Token Cache" as Cache_Session
+        storage "Hot Recipe & Query Cache" as Cache_Recipe
+        storage "Recommendation Features Cache" as Cache_Rec
+    }
+}
+
+package "External Integration" {
+    component [Map Service API] as MapAPI
+}
+
+' Interface Connections
+MobileApp -down-> AjaxAPI
+
+AjaxAPI -down-> AuthCtrl
+AjaxAPI -down-> RecipeCtrl
+AjaxAPI -down-> HealthCtrl
+AjaxAPI -down-> CommCtrl
+AjaxAPI -down-> RecCtrl
+AjaxAPI -down-> AdminCtrl
+
+' Controller to Service Connections
+AuthCtrl --> AuthService
+RecipeCtrl --> RecipeService
+HealthCtrl --> HealthService
+CommCtrl --> CommService
+RecCtrl --> RecEngine
+AdminCtrl --> AdminService
+
+' Photo Recognition Flow to Flask Model Inference
+PhotoUI ..> RecipeCtrl : Upload Image Matrix / Photo
+RecipeCtrl -right-> ImagePreproc : Forward Preprocessed Matrix
+ImagePreproc -> DLModel : Model Inference Input
+DLModel -left-> RecipeService : Recognized Recipe / Ingredient Data
+
+' Service to DAO & Business Interactions
+AuthService --> DAO
+RecipeService --> DAO
+HealthService --> DAO
+CommService --> DAO
+RecEngine --> DAO
+AdminService --> DAO
+CateringService --> DAO
+
+' Caching Interactions
+Service Layer .right.> Redis : Reads / Writes Cache
+
+' Database Persistence
+DAO -down-> MySQL : SQL CRUD Operations
+
+' External Services
+CommService -right-> MapAPI : Obtain / Display Merchant Coordinates
+
+@enduml

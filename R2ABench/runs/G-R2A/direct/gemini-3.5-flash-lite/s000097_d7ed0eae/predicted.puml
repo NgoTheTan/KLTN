@@ -1,0 +1,48 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+title BeeGreen System Architecture
+
+actor "End User" as EndUser
+actor "API Client / Test Operator" as APIClient
+
+rectangle "Client Tier" {
+    node "Website" as Website
+    node "Browser Extension" as BrowserExt
+}
+
+rectangle "Backend API Tier (Node.js / LoopBack)" as Backend {
+    component "REST Controller\n(/users, /ping)" as RestController
+    component "UserRepository" as UserRepository
+    component "Ping Service" as PingService
+}
+
+rectangle "Data Tier" {
+    database "Persistent Storage\n(User, InventoryItem)" as DB
+    node "Data Processing &\nScoring Assets" as DataProcessing
+}
+
+EndUser --> Website : Uses
+EndUser --> BrowserExt : Uses
+
+Website --> RestController : HTTP REST (JSON)
+BrowserExt --> RestController : HTTP REST (JSON)
+APIClient --> RestController : HTTP REST (JSON)
+
+RestController --> UserRepository : Data Access
+RestController --> PingService : Diagnostic Check
+
+UserRepository --> DB : Persists User Data
+DataProcessing --> DB : Accesses Inventory / Scoring Data
+
+note right of RestController
+  Endpoints:
+  - POST /users
+  - GET /users
+  - PATCH /users
+  - GET /users/{id}
+  - GET /ping
+end note
+
+@enduml

@@ -1,0 +1,71 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+title MyTorch System Architecture Diagram
+
+actor "Deep Learning Beginner" as User
+actor "Developer / Stakeholder" as Dev
+
+rectangle "Visual Front End" {
+  component [Main Interface] as MainUI
+  component [Configuration Interface] as ConfigUI
+  component [Training Interface] as TrainUI
+  component [Inference Interface] as InferUI
+  component [Guidance & Help] as HelpUI
+}
+
+rectangle "System Back End" {
+  component [Business & Service Interfaces] as API
+  component [Model Manager] as ModelMgr
+  component [Training Engine] as TrainEngine
+  component [Inferencer] as Inferencer
+  component [Data Loader Manager] as DataLoaderMgr
+}
+
+rectangle "MyTorch / NNE Framework Extension" {
+  component [Classic Models\n(ResNet, VGG, Transformer)] as Models
+  component [Weight Initialization\n(He, Lecun, Xavier)] as InitMethods
+  component [GPU Acceleration API\n& Matrix Ops] as GPUModule
+  component [Preset Datasets\n(CIFAR, ImageNet, etc.)] as Datasets
+}
+
+database "SQLite Local Database" {
+  component [Models & Datasets Storage] as DBModels
+  component [Logs & History\n(Training/Inference)] as DBLogs
+  component [Backup & Recovery Module] as DBBackup
+}
+
+' User interactions
+User --> MainUI
+User --> ConfigUI
+User --> TrainUI
+User --> InferUI
+User --> HelpUI
+
+' Front-end to Back-end calls
+MainUI --> API
+ConfigUI --> API
+TrainUI --> API
+InferUI --> API
+
+' Back-end internal orchestration
+API --> ModelMgr
+API --> TrainEngine
+API --> Inferencer
+API --> DataLoaderMgr
+
+' Back-end calling Framework
+ModelMgr --> Models
+ModelMgr --> InitMethods
+TrainEngine --> GPUModule
+Inferencer --> GPUModule
+DataLoaderMgr --> Datasets
+
+' Persistence
+ModelMgr --> DBModels
+TrainEngine --> DBLogs
+Inferencer --> DBLogs
+DBModels --> DBBackup
+
+@enduml

@@ -1,0 +1,184 @@
+@startuml
+top to bottom direction
+skinparam monochrome false
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundCorner 8
+skinparam linetype ortho
+
+skinparam package {
+    BackgroundColor #F8F9FA
+    BorderColor #6C757D
+    FontColor #212529
+    FontStyle bold
+}
+
+skinparam component {
+    BackgroundColor #E9ECEF
+    BorderColor #495057
+    FontColor #212529
+}
+
+skinparam database {
+    BackgroundColor #E2E3E5
+    BorderColor #383D41
+    FontColor #212529
+}
+
+skinparam actor {
+    BackgroundColor #D1ECF1
+    BorderColor #0C5460
+}
+
+skinparam cloud {
+    BackgroundColor #FFF3CD
+    BorderColor #856404
+}
+
+actor "Platform Users\n(Visitor, Scholar, Reviewer,\nInstitution & System Admins)" as Users
+
+cloud "External Academic Sources" {
+    [Public Academic Databases\n(APIs & Web Sources)] as ExtAcademicDB
+}
+
+package "Client Layer (Browser Environment)" as ClientTier {
+    component "Vue 3.3 Single Page Application" as VueFrontend {
+        [Account & Scholar Portal Module] as FE_Portal
+        [Multidimensional & Conversational Search Module] as FE_Search
+        [Achievement & Claim Management Module] as FE_Achievement
+        [Institution & Hierarchy Module] as FE_Institution
+        [Academic Communication & Annotation Module] as FE_Collab
+        [Administrative & Dispute Resolution Module] as FE_Admin
+    }
+}
+
+package "Application Layer (Django 4.2 LTS)" as AppTier {
+    component "API Gateway / Security Routing" as APIGateway
+    
+    component "Account & Profile Service" as Svc_Account {
+        [Authentication, Session & Certification]
+        [Personal Portal & Network Presentation]
+    }
+    component "Literature Discovery Service" as Svc_Search {
+        [Multidimensional Search Controller]
+        [Multi-turn Conversational Search]
+        [Filtering & Multi-criterion Ranking]
+    }
+    component "Achievement & Claims Service" as Svc_Achievement {
+        [Classification Management]
+        [Authorship Claim Verification]
+        [Ownership Dispute Workflow]
+    }
+    component "Institution Management Service" as Svc_Institution {
+        [Institution & Membership Requests]
+        [Hierarchical Scope Management]
+    }
+    component "Academic Communication Service" as Svc_Collab {
+        [Moderated Discussions & Q&A]
+        [Verified Encrypted Messaging]
+        [Annotations & Report Sharing]
+    }
+    component "Administration & Moderation Service" as Svc_Admin {
+        [Review Queues & Moderation]
+        [Dispute Final Handling]
+    }
+}
+
+package "Support Layer (Shared Academic Services)" as SupportTier {
+    component "Semantic & Multilingual Engine" as Engine_Semantic {
+        [Cross-Language Term Mapping (ZH, EN, JA, DE)]
+        [Semantic Error Correction & Dialogue Context]
+    }
+    component "Personalization & Recommendation Engine" as Engine_Rec {
+        [User Cognitive Profiling]
+        [Cross-Disciplinary Discovery Engine]
+    }
+    component "Authorization & Policy Enforcement" as Engine_Auth {
+        [Institutional Scope & RBAC]
+        [Unpublished Content Authorization]
+        [Delayed Disclosure Controller (3 Months)]
+    }
+    component "Academic Integrity Engine" as Engine_Integrity {
+        [Draft Plagiarism Checking]
+        [Academic Blacklist Filtering]
+    }
+    component "Academic Analytics Engine" as Engine_Analytics {
+        [Research Hotspot Analysis]
+        [Scholar Influence Profiling]
+    }
+}
+
+package "Infrastructure Layer" as InfraTier {
+    package "Acquisition & Ingestion Pipeline" as IngestionSubsystem {
+        component "External Data Acquisition Manager\n(Crawlers & API Connectors)" as Svc_Crawler
+        component "Normalization & Deduplication Pipeline" as Svc_ETL
+        component "Daily Incremental Synchronization Engine" as Svc_Sync
+    }
+    
+    package "Persistence & Storage Subsystem" as StorageSubsystem {
+        database "MySQL 8.0 Cluster\n(Relational & Metadata Persistence)" as DB_MySQL {
+            folder "Accounts, Profiles & Certifications" as T_Users
+            folder "Academic Achievements & Provenance" as T_Achievements
+            folder "Classifications & Institution Hierarchy" as T_Institutions
+            folder "Disputes, Claims & Interaction Records" as T_Disputes
+            folder "Access Control & Disclosure Metadata" as T_Policy
+        }
+        
+        database "Unstructured Content Storage\n(Full-text Literature, Drafts, Behavior Logs)" as Storage_Unstructured
+        
+        component "Backup & Recovery Manager\n(Daily Full & Hourly Incremental)" as Svc_Backup
+        database "AES-256 Encrypted Backup Storage\n(30-day Retention Chain)" as Storage_Backup
+    }
+}
+
+' User to Frontend Interactions
+Users --> VueFrontend : Encrypted HTTPS\n(Chrome, Edge, Firefox)
+
+' Frontend to Backend API Gateway
+VueFrontend --> APIGateway : Encrypted REST / JSON API
+
+' Gateway to Application Layer Services
+APIGateway --> Svc_Account
+APIGateway --> Svc_Search
+APIGateway --> Svc_Achievement
+APIGateway --> Svc_Institution
+APIGateway --> Svc_Collab
+APIGateway --> Svc_Admin
+
+' Application Layer to Support Layer Dependencies
+Svc_Search --> Engine_Semantic : Semantic correction & mapping
+Svc_Search --> Engine_Rec : Profile & cross-disciplinary signals
+Svc_Search --> Engine_Auth : Content visibility filtering
+Svc_Account --> Engine_Auth : Role & scope checks
+Svc_Achievement --> Engine_Auth : Visibility & delayed disclosure
+Svc_Achievement --> Engine_Integrity : Plagiarism check & blacklist verification
+Svc_Institution --> Engine_Auth : Scope authorization
+Svc_Collab --> Engine_Auth : Resource permission enforcement
+Svc_Admin --> Engine_Analytics : Generate hotspots & influence reports
+Svc_Admin --> Engine_Integrity : Review misconduct alerts
+
+' Ingestion Interactions
+ExtAcademicDB --> Svc_Crawler : Public Literature & Scholar Data
+Svc_Crawler --> Svc_ETL : Raw Records & Provenance
+Svc_ETL --> Svc_Sync : Normalized Data
+Svc_Sync --> Engine_Auth : Access & disclosure tagging
+Svc_Analytics --> T_Achievements : Process corpus
+
+' Persistence Dependencies
+Svc_Account ..> DB_MySQL : User & Scholar data
+Svc_Search ..> DB_MySQL : Query metadata
+Svc_Search ..> Storage_Unstructured : Access full-text & cached items
+Svc_Achievement ..> DB_MySQL : Store claims & records
+Svc_Achievement ..> Storage_Unstructured : Draft manuscripts
+Svc_Institution ..> DB_MySQL : Hierarchical structures
+Svc_Collab ..> DB_MySQL : Encrypted messages & annotations
+Svc_Collab ..> Storage_Unstructured : Shared analysis reports
+Svc_Sync ..> DB_MySQL : Incremental structured updates
+Svc_Sync ..> Storage_Unstructured : Literature assets
+Svc_Analytics ..> DB_MySQL : Store reports & influence profiles
+
+' Backup & Recovery
+Svc_Backup ..> DB_MySQL : Transaction logs & snapshots
+Svc_Backup ..> Storage_Unstructured : Blob storage snapshots
+Svc_Backup --> Storage_Backup : Manage backup chain
+@enduml

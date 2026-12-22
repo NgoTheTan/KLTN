@@ -1,0 +1,50 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Administrator" as Admin
+actor "MyEMS Components" as MyEMSComp
+actor "Third-Party Applications" as ThirdParty
+
+node "Browser Environment" {
+    component "MyEMS Admin Client" as AdminClient {
+        folder "Routes & Modules" {
+            component "User Settings Route\n(/user)\n[MENU.USERSETTING.USER]" as UserRoute
+            component "Contact Settings Route\n(/contact)\n[MENU.SETTINGS.CONTACT]" as ContactRoute
+            component "Tariff & Category Modules" as TariffCategoryModules
+            component "Lazy Loader" as LazyLoader
+        }
+        component "API Base-Path Resolver\n(Origin + /api/)" as PathResolver
+    }
+}
+
+node "Reverse Proxy (Optional)" as ReverseProxy {
+    component "Nginx / Proxy Router" as Proxy
+}
+
+node "Deployment / Server Environment" {
+    database "MySQL Compatible Database" as Database
+    
+    node "API Runtime Environment" {
+        component "REST API Service\n(Python / WSGI)" as APIService {
+            component "REST Endpoints" as Endpoints
+            component "CORS & Framework Support" as Framework
+        }
+    }
+}
+
+Admin --> AdminClient : Navigates / interacts
+MyEMSComp --> Proxy : REST API Calls (/api/)
+ThirdParty --> Proxy : REST API Calls (/api/)
+
+AdminClient --> PathResolver : Computes base path
+PathResolver --> Proxy : HTTP / HTTPS (/api/)
+AdminClient --> LazyLoader : Loads route modules
+LazyLoader ..> UserRoute
+LazyLoader ..> ContactRoute
+LazyLoader ..> TariffCategoryModules
+
+Proxy --> APIService : Forwards /api/ traffic
+APIService --> Database : Data Persistence (MySQL)
+
+@enduml

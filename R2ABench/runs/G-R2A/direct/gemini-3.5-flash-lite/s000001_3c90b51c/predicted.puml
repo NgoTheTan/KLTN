@@ -1,0 +1,50 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam componentStyle uml2
+
+actor "Operator / Analyst" as Operator
+actor "Calling Application" as Caller
+
+rectangle "JSeats System Boundary" {
+    component "CLI Interface" as CLI
+    component "API / Integration Interface" as API
+    
+    rectangle "Core Engine" {
+        component "Data Manager\n(FR-001, DR-001)" as DataMgr
+        component "Method Selector\n(FR-002, C-001)" as MethodSel
+        component "Settings Manager\n(FR-003, DR-002)" as SettingsMgr
+        component "Calculation Engine\n(FR-002, NFR-001)" as CalcEngine
+        component "Result & Export Manager\n(FR-004, DR-003)" as ExportMgr
+        component "Error Handler\n(FR-005, NFR-002, DR-005)" as ErrorHandler
+    }
+
+    component "File & IO Subsystem\n(EI-003, EI-004, DR-004)" as FileIO
+}
+
+Operator --> CLI : Inputs data, selects methods, views results
+Caller --> API : Submits tally & settings, receives outcome
+
+CLI --> DataMgr
+CLI --> MethodSel
+CLI --> SettingsMgr
+CLI --> ExportMgr
+
+API --> DataMgr
+API --> MethodSel
+API --> SettingsMgr
+API --> ExportMgr
+
+DataMgr --> FileIO : Imports XML Tally
+SettingsMgr --> FileIO : Loads Config Files
+ExportMgr --> FileIO : Exports XML/Files
+
+CalcEngine --> MethodSel : Uses electoral method rules
+CalcEngine --> DataMgr : Reads tally data
+CalcEngine --> SettingsMgr : Applies parameters
+CalcEngine --> ExportMgr : Generates results
+
+CalcEngine ..> ErrorHandler : Triggers on failure
+ErrorHandler --> CLI : Failure feedback
+ErrorHandler --> API : Failure feedback
+
+@enduml

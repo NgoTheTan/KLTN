@@ -1,0 +1,61 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultTextAlignment center
+skinparam node {
+  BackgroundColor #F8F9FA
+  BorderColor #333333
+}
+skinparam rectangle {
+  BackgroundColor #E9ECEF
+  BorderColor #495057
+}
+
+actor Developer as dev
+actor "Operator / DevOps" as ops
+
+node "Local Environment" {
+  component "Terminal / Script Interface\n(nvm use, run listRunningStages)" as terminal
+}
+
+node "GitHub Ecosystem" {
+  component "GitHub Actions CI/CD\n(deploy.yml workflow)" as github_actions
+  component "GitHub API\n(Workflows & Pull Requests)" as github_api
+}
+
+node "AWS Account" {
+  rectangle "Runtime & Connectors" {
+    component "Connector Management Library" as connector_lib
+    component "Target Cluster & Service" as target_service
+  }
+
+  rectangle "AWS Management & Monitoring" {
+    component "AWS CLI Credentials" as aws_cli
+    component "AWS Event Routing\n(EventBridge)" as event_routing
+    component "AWS SNS Notification Topic" as sns_topic
+  }
+}
+
+node "Manual Management" {
+  component "Manually Maintained\nSNS Subscriptions" as manual_subs
+}
+
+' Relationships & Interactions
+dev --> terminal : Onboards & executes stage-listing
+ops --> aws_cli : Provides credentials
+terminal --> aws_cli : Uses credentials
+terminal --> target_service : Queries running stages
+
+dev --> connector_lib : Invokes configuration handler
+connector_lib --> target_service : Applies configs, deletes (empty set), restarts
+
+target_service --> event_routing : Produces runtime events
+event_routing --> sns_topic : Routes matching events
+sns_topic --> manual_subs : Distributes alerts
+
+ops --> manual_subs : Manages subscriptions manually (external to deployment)
+
+github_actions --> github_api : Generates workflow runs
+github_api --> github_actions : Paginated API responses (per_page: 100)
+connector_lib ..> github_actions : Part of repository workflows
+
+@enduml

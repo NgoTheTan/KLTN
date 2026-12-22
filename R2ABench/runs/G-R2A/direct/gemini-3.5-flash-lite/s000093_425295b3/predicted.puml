@@ -1,0 +1,27 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "User Application" as UserApp
+
+package "VirtualMotionTracker" {
+  component "VMT Manager" as VMTManager
+  component "VMT Driver" as VMTDriver
+  
+  folder "Data & Bindings" {
+    artifact "Legacy Binding JSON\n(mycontroller)" as BindingJSON
+  }
+}
+
+node "SteamVR / OpenVR Runtime" as SteamVR {
+  interface "OpenVR Driver Interface" as OpenVRInterface
+}
+
+UserApp --> VMTManager : External Control Input (OSC)
+VMTManager <--> VMTDriver : Shared Memory\n(Bidirectional JSON & Control Metadata)
+VMTDriver -- OpenVRInterface : Loads & Integrates
+OpenVRInterface ..> SteamVR : Runtime Host
+
+VMTDriver ..> BindingJSON : Uses binding metadata
+
+@enduml

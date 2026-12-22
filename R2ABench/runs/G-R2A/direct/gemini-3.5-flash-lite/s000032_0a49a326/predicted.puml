@@ -1,0 +1,60 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam DefaultTextAlignment center
+skinparam ArrowColor #333333
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #CCCCCC
+skinparam ComponentBackgroundColor #E9ECEF
+skinparam ComponentBorderColor #6C757D
+
+title Activiti 7 Platform Examples - System Architecture Diagram
+
+actor "Authenticated User /\nTask API User" as User
+actor "Human Participant" as Participant
+actor "Cluster Operator" as Operator
+
+node "External Network / Client" {
+  component "Public IP" as PublicIP
+}
+
+node "Kubernetes / GKE Cluster" {
+  component "NGINX Ingress Controller" as Ingress
+  
+  node "Spring Boot Application Context" {
+    component "Spring Security" as SpringSecurity
+    component "Keycloak SSO" as Keycloak
+  }
+
+  node "Activiti Cloud Environment" {
+    component "Example Runtime Bundle\n(ProcessRuntime & SimpleProcess)" as RuntimeBundle
+    component "TaskRuntime API" as TaskRuntime
+    component "Audit Service" as AuditService
+    component "Query Service" as QueryService
+    component "Architecture Background\n(Gateway, Notification, Connectors)" as BackgroundComponents
+  }
+
+  node "Configuration Layer" {
+    component "Deployment Descriptors\n(Input Rate & Replicas)" as Descriptors
+  }
+}
+
+' Relationships & Interactions
+User --> PublicIP : REST/API Requests
+Participant --> PublicIP : Human Task Interaction
+Operator --> Descriptors : Scalability Config
+
+PublicIP --> Ingress : External Traffic Routing
+Ingress --> Keycloak : Token Authentication
+Ingress --> RuntimeBundle : Ingress-routed endpoints
+Ingress --> TaskRuntime : Ingress-routed endpoints
+
+Keycloak --> SpringSecurity : Issues Tokens / Validates Context
+SpringSecurity --> TaskRuntime : Enforces ACTIVITI_USER /\nROLE_ACTIVITI_USER
+
+RuntimeBundle --> AuditService : Generates Audit Events
+RuntimeBundle --> QueryService : Exposes Process State
+
+Descriptors ..> RuntimeBundle : Applies Replicas / Parameters
+BackgroundComponents -[hidden]-> RuntimeBundle
+
+@enduml

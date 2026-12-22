@@ -1,0 +1,35 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam backgroundColor #FEFEFE
+
+package "Browser Client" {
+  [React App / React-Router] as WebClient
+  [A-Frame & aframe-react Renderer\n(Lobby, SF, Louvre, Berlin, Milan,\nRome, Hack, Camera, Sky, Plane, TextPlane)] as AFrameScene
+  [Shared Client Handlers\n& State Management] as ClientHandlers
+
+  WebClient --> ClientHandlers : captures credentials
+  WebClient --> AFrameScene : renders scenes
+}
+
+package "Web Server Environment" {
+  [Node.js / Express Web Server] as WebServer
+  [User Controller & Model] as UserController
+  [bcrypt-nodejs\nPassword Verification] as AuthModule
+
+  WebServer --> UserController : routes operations
+  UserController --> AuthModule : verifies credentials
+}
+
+package "External Services & Persistence" {
+  database "MariaDB Database\n(Users, Likes, Photos, Comments)" as DB
+  node "Redis Cache" as Cache
+  cloud "AWS S3-style\nImage Storage Service" as ImageStorage
+}
+
+WebClient --> WebServer : HTTP POST/GET (JSON Credential/Content)
+WebServer --> Cache : reads/writes cached data
+WebServer --> DB : stores/retrieves application data
+WebServer --> ImageStorage : stores/retrieves photos & images
+UserController --> DB : executes user create/query
+
+@enduml

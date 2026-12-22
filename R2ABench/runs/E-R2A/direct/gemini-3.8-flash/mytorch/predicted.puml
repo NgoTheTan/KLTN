@@ -1,0 +1,100 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 5
+
+actor "Deep Learning User\n(Beginner / Developer)" as User
+
+package "Visual Front End Layer" as FrontEnd {
+  component [Main Interface] as UI_Main
+  component [Model Configuration Interface] as UI_Config
+  component [Training Visualization Interface] as UI_Train
+  component [Model Inference Interface] as UI_Infer
+  component [Guidance & Help System] as UI_Help
+}
+
+package "System Back End (Services Layer)" as BackEnd {
+  component [API & Gateway Service] as BE_Gateway
+  component [Model Configuration Service] as BE_ModelConfig
+  component [Training Engine Controller] as BE_TrainController
+  component [Inference Controller (Inferencer)] as BE_InferController
+  component [Data Loading & Preprocessing Service] as BE_DataService
+  component [Model Management Service] as BE_ModelMgmt
+  component [Fault Monitoring & Handling Service] as BE_Monitor
+  component [Database Backup & Recovery Manager] as BE_BackupRecovery
+}
+
+package "MyTorch / NNE Deep Learning Framework (Core & Extensions)" as Framework {
+  component [NNE Core API] as FW_Core
+  component [Classic Models Library\n(ResNet, VGG, Transformer)] as FW_Models
+  component [Weight Initialization Module\n(He, LeCun, Xavier)] as FW_Init
+  component [Preset Dataset Loader & Augmentation\n(CIFAR, ImageNet, COCO, etc.)] as FW_Data
+  component [GPU Acceleration & Matrix Ops Engine\n(Add, Mul, Mean, Extremum, Element-wise)] as FW_GPU
+}
+
+package "Local Persistence Layer" as Storage {
+  database "SQLite Local Database" as DB_SQLite {
+    folder "Model & Config Metadata" as Data_Models
+    folder "Data Loading Configurations" as Data_Configs
+    folder "Training & Inference Logs" as Data_Logs
+    folder "Fault & Performance Records" as Data_Faults
+  }
+  storage "Local File Storage\n(Model Weights & DB Backups)" as LocalFiles
+}
+
+package "Execution & Hardware Environment" as Hardware {
+  node "Host CPU & System RAM" as HW_CPU
+  node "GPU Device & VRAM" as HW_GPU
+}
+
+' User interactions
+User --> UI_Main
+User --> UI_Config
+User --> UI_Train
+User --> UI_Infer
+User ..> UI_Help
+
+' Front-End to Back-End
+UI_Main --> BE_Gateway
+UI_Config --> BE_Gateway
+UI_Train --> BE_Gateway
+UI_Infer --> BE_Gateway
+
+BE_Gateway --> BE_ModelConfig
+BE_Gateway --> BE_TrainController
+BE_Gateway --> BE_InferController
+BE_Gateway --> BE_DataService
+BE_Gateway --> BE_ModelMgmt
+
+' Back-End Services to MyTorch/NNE Framework
+BE_ModelConfig --> FW_Models : Instantiate Architecture
+BE_ModelConfig --> FW_Init : Apply Initialization
+BE_DataService --> FW_Data : Load, Augment & Split
+BE_TrainController --> FW_Core : Execute Forward/Backward & Termination
+BE_InferController --> FW_Core : Model Loader, Data Loader & forward()
+BE_InferController --> FW_Models : Load Model Instance
+
+' Framework Internals and GPU Acceleration
+FW_Core --> FW_GPU : Matrix Acceleration Call
+FW_Core --> HW_CPU : CPU Compute
+
+FW_GPU --> HW_GPU : Memory Transfer & Multi-core Kernel Execution
+FW_GPU ..> BE_Monitor : GPU Runtime Errors / OOM
+
+' Monitoring & Fault Handling
+BE_Monitor ..> BE_TrainController : Gradient Explosion / Auto-termination
+BE_Monitor ..> HW_GPU : Resource Metrics (Usage, Speed)
+BE_Monitor --> DB_SQLite : Record Exceptions & Metrics
+
+' Persistence & Local Storage
+BE_ModelMgmt --> DB_SQLite : Store Model Configs & Evaluation Results
+BE_ModelMgmt --> LocalFiles : Persist / Load Weights
+BE_DataService --> DB_SQLite : Store Split & Augmentation Configs
+BE_TrainController --> DB_SQLite : Record Training Tasks & Logs
+BE_InferController --> DB_SQLite : Record Inference Tasks & Results
+BE_BackupRecovery --> DB_SQLite : Auto Backup & Recovery
+BE_BackupRecovery --> LocalFiles : Backup SQLite DB File
+
+@enduml

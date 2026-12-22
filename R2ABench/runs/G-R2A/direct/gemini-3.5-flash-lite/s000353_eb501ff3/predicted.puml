@@ -1,0 +1,44 @@
+@startuml
+skinparam DefaultTextAlignment center
+skinparam ArrowColor #222222
+skinparam NodeBackgroundColor #F9F9F9
+skinparam NodeBorderColor #444444
+
+node "API Client" as Client
+
+node "Turing System" {
+    node "API Service" as ApiService {
+        component "HTTP Handlers\n(OpenAPI 3.0.3)" as Handlers
+        component "Middleware Layer\n(Auth & Request Validation)" as Middleware
+        component "Router & Ensembler\nControllers" as Controllers
+    }
+    
+    node "Cluster-Facing Components" as ClusterComponents {
+        component "Router Lifecycle Manager" as RouterManager
+    }
+
+    node "Observability" as Obs {
+        component "Jaeger Client" as Jaeger
+    }
+}
+
+node "PyFuncEnsembler Service" as PyFunc {
+    component "PyFuncEnsemblerRunner\n(Webservice)" as EnsemblerRunner
+}
+
+cloud "External Services" {
+    database "MLflow Model Registry" as MLflow
+    node "Kubernetes Cluster" as K8s
+}
+
+Client --> Middleware : HTTP API Requests (JSON)
+Middleware --> Handlers : Validated Requests
+Handlers --> Controllers : Process Router / Ensembler
+Controllers --> RouterManager : Deployment Operations
+Controllers --> Jaeger : Request Tracing
+
+RouterManager --> K8s : Create / Update / Delete Deployments
+EnsemblerRunner --> MLflow : Download Model Artifacts
+PyFunc ..> Turing : Used by Routers
+
+@enduml

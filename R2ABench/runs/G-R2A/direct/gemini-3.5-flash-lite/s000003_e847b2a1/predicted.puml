@@ -1,0 +1,53 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Prediction Participant" as User
+actor "Service Operator" as Operator
+actor "Integration/Test Operator" as Tester
+
+package "Frontend Application" {
+  component "React Frontend" as Frontend
+  component "Frontend Context / API" as FrontendAPI
+  component "Aeternity Wallet & SDK" as WalletSDK
+}
+
+package "Aeternity Blockchain" {
+  component "PredictionCards Smart Contract" as Contract
+  database "AENS Name Registry" as AENS
+}
+
+package "Backend Services" {
+  component "Prediction-Processing Service" as ProcessingService
+  component "Quarkus Oracle Service" as OracleService
+}
+
+package "External Systems" {
+  cloud "External Price Provider" as PriceProvider
+  storage "Prediction Media Storage\n(IPFS-compatible)" as MediaStorage
+}
+
+package "Local Integration-Test Environment" {
+  component "Local Test Proxy / CORS" as TestProxy
+  component "Local Aeternity Node & Compiler" as LocalNode
+}
+
+User --> Frontend : Uses wallet-connected UI
+Frontend --> FrontendAPI : Provides context
+FrontendAPI --> WalletSDK : Uses wallet client
+WalletSDK --> Contract : Submits transactions / Calls methods
+Frontend --> MediaStorage : Loads outcome NFT media
+Frontend --> AENS : Resolves contract location
+
+ProcessingService --> Contract : Drives closed predictions / Result processing
+OracleService --> Contract : Registers oracle / Submits responses / Checks queries
+OracleService --> PriceProvider : Obtains external price information
+
+Operator --> OracleService : Configures & runs
+Operator --> ProcessingService : Configures & runs
+
+Tester --> TestProxy : Runs local integration tests
+TestProxy --> LocalNode : Proxies browser requests with CORS
+LocalNode --> Contract : Deploys & runs test contract
+
+@enduml

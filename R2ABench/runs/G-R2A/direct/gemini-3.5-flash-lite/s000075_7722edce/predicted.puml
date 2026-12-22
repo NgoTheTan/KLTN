@@ -1,0 +1,35 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "Browser Editor User" as User
+actor "API Client" as ApiClient
+
+node "Client Environment (Node.js / npm)" {
+    component "TypeScript / React SPA" as SPA {
+        component "Redux Store\n(Controls, Elements, Layouts,\nGauges, Displays)" as Redux
+        component "Browser-Based Editor\n(Canvas, Layout Composition)" as Editor
+    }
+}
+
+node "Server Environment (Python 3.7 / Django)" {
+    component "Django Server\n(Static Asset & API Handler)" as DjangoServer {
+        component "API Endpoints\n(Gauge, Display, Layout)" as API
+        component "Viewer Path\n(Display Rendering Engine)" as Viewer
+    }
+    database "PostgreSQL Database" as DB
+}
+
+node "Display Hardware" {
+    folder "Displays\n(OLED, e-paper, LCD)" as Displays
+}
+
+User --> Editor : Opens / Interacts
+Editor --> SPA : Uses State & Canvas
+SPA --> Redux : Manages State
+APIClient --> API : Posts Data / Registers Displays
+Editor --> API : Layout Operations (Render/Delete)
+DjangoServer --> DB : Persists Entities (Gauge, Display, Layout)
+Viewer --> Displays : Renders Pixel View (B&W)
+DjangoServer --> SPA : Serves Static Assets
+@enduml

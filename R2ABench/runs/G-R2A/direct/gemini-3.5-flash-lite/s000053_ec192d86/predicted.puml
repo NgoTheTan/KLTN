@@ -1,0 +1,52 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "SRE / Operations User" as SRE
+actor "Deployment Engineer" as DE
+actor "Developer / Contributor" as DEV
+
+rectangle "Configuration Anomaly Detection (CAD) System" {
+    
+    rectangle "Containerized Runtime\n(UBI Minimal / Go 1.17)" {
+        component "cadctl CLI" as CADCTL
+        component "Integration Library" as IntegLib
+        component "Template Update Utility" as TemplateUtil
+    }
+
+    rectangle "Tekton Execution Namespace\n(configuration-anomaly-detection)" {
+        component "EventListener" as EventListener
+        component "Trigger" as Trigger
+        component "cad-checks-pipeline\n(PipelineRun)" as PipelineRun
+    }
+}
+
+cloud "External Systems" {
+    rectangle "PagerDuty" as PagerDuty
+    rectangle "AWS" as AWS
+    rectangle "OCM" as OCM
+}
+
+' User interactions
+SRE --> CADCTL : Runs workflows / CHGM
+SRE --> PipelineRun : Skip-webhook direct execution
+DE --> PipelineRun : Operates Tekton paths
+DE --> EventListener : Webhook event operations
+DEV --> CADCTL : Extends commands
+DEV --> TemplateUtil : Updates templates
+
+' Internal CLI and pipeline logic
+CADCTL --> IntegLib : Uses package integration
+TemplateUtil --> PipelineRun : Updates templates
+
+' Integration connections
+IntegLib --> PagerDuty : API Integration
+IntegLib --> AWS : API Integration
+IntegLib --> OCM : API Integration
+
+' Tekton execution flow
+EventListener --> Trigger : Receives webhook payload
+Trigger --> PipelineRun : Creates PipelineRun (Event-driven)
+PipelineRun --> CADCTL : Executes CAD checks
+
+@enduml

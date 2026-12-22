@@ -1,0 +1,53 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultTextAlignment center
+skinparam NodeFontSize 14
+skinparam ArrowFontSize 12
+
+title PN Infra Cognito, API Gateway, and VPC Endpoint Architecture
+
+rectangle "Cognito Account" {
+  node "Cognito Stack" {
+    [Cognito User Pool] as UserPool
+    [User Pool Client] as UserPoolClient
+    [Cognito Identity Pool] as IdentityPool
+    [Auth & Unauth IAM Roles] as IdentityRoles
+    
+    UserPool --> UserPoolClient : defines
+    UserPoolClient --> IdentityPool : provider link
+    IdentityPool --> IdentityRoles : role mapping
+  }
+}
+
+rectangle "API Gateway Account" {
+  node "API Gateway Stack" {
+    [Cognito Authorizer] as Authorizer
+    [API Gateway Deployment] as APIGateway
+    [WhoAmI Method] as WhoAmI
+    [ECS Proxy Method] as ECSProxy
+    [API Gateway VPC Link] as VPCLink
+    
+    APIGateway --> WhoAmI : includes
+    APIGateway --> ECSProxy : includes
+    WhoAmI --> Authorizer : uses
+    ECSProxy --> Authorizer : uses
+    ECSProxy --> VPCLink : integration
+  }
+}
+
+rectangle "VPC Environment" {
+  node "VPC Endpoint Stack" {
+    [SQS Interface VPC Endpoint] as SQSEndpoint
+    [Endpoint Security Group] as EndpointSG
+    
+    EndpointSG --> SQSEndpoint : restricts ingress (VPC CIDR)
+  }
+}
+
+UserPool .[#blue].> Authorizer : Cognito User-Pool ARN
+VPCLink --> ECSProxy : NLB ARN
+WhoAmI ..> UserPoolClient : x-pagopa-pn-cx-role (custom:Role)
+ECSProxy ..> UserPoolClient : x-pagopa-pn-cx-role (custom:Role)
+APIGateway --> [CallbackURL Output] : publishes
+
+@enduml

@@ -1,0 +1,34 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "Visitor / User" as User
+actor "Administrator" as Admin
+
+rectangle "Client Environment (Browser / GUI OS)" {
+  component "Front-End Module\n(Vue.js, JQuery, HTML/CSS/JS)" as Frontend
+}
+
+node "Server Environment (Ubuntu 22.0.4, Docker 20.10.17)" {
+  
+  rectangle "Back-End Module" {
+    component "Django Web Service\n(Business Services, Auth, Review,\nComments, Favorites, Notifications)" as Backend
+  }
+
+  rectangle "Algorithm Support Module" {
+    component "Recommendation Engine\n(PyTorch, TensorFlow)" as Algorithm
+  }
+
+  database "Data Persistence" {
+    component "SQLite Database\n(User data, Artworks, Favorites,\nComments, Logs, History)" as DB
+  }
+}
+
+User --> Frontend : Secure HTTP / Web Requests (XSS/SQLi Protection, CORS)
+Admin --> Frontend : Management Operations
+
+Frontend --> Backend : REST / Web API Requests (Authenticated)
+Backend --> Algorithm : Recommendation Signals & Queries
+Backend --> DB : Data Read/Write Operations (Encrypted Sensitive Data)
+
+@enduml

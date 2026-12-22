@@ -1,0 +1,46 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Local Operator" as LocalOp
+actor "Distributed Operator" as DistOp
+actor "Offline Analyst" as Analyst
+
+rectangle "Kangrand System" {
+  component "CLI Interface" as CLI
+  component "ECDLP Solver\n(SECP256K1)" as Solver
+  component "Kangaroo Engine\n(Tame/Wild Herds)" as Kangaroo
+  component "Hash Table & DP Store" as HashTable
+  component "Work Manager\n(Save / Resume / Wsplit)" as WorkMgr
+  component "Distributed Server" as Server
+  component "Distributed Client" as Client
+  component "Offline Merger" as Merger
+}
+
+file "ASCII Input File\n(Hex / PubKey)" as InputFile
+file "Work Files\n(-w, -ws)" as WorkFile
+file "Server Config File" as ConfigFile
+file "Result / Output Files" as ResultFile
+
+LocalOp --> CLI : Command line options\n(-i, -w, -wi, -ws, -d, GPU)
+DistOp --> CLI : Server / Client commands
+Analyst --> CLI : Inspection & Merge commands
+
+CLI --> Solver : Start problem definition
+InputFile --> CLI : Read problem instance
+Solver --> Kangaroo : Run Pollard's kangaroo
+Kangaroo --> HashTable : Store distinguished points
+Solver --> WorkMgr : Periodic state & kangaroo state
+WorkMgr --> WorkFile : Write / Update work files
+WorkFile --> CLI : Resume search (-i)
+
+Server --> ConfigFile : Read configuration
+Server --> WorkMgr : Backup & hash management
+Client --> Server : Network connection (unauthenticated)
+Client --> Kangaroo : GPU / CPU execution
+
+Merger --> WorkFile : Read multiple work files
+Merger --> WorkMgr : Combine into master work file / hash table
+Merger --> ResultFile : Output resolved keys
+Server --> ResultFile : Output server artifacts & results
+@enduml

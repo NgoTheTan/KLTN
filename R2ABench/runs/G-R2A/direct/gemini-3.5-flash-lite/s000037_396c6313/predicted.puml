@@ -1,0 +1,72 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Security Operator" as SecOp
+actor "Plugin Developer" as DevOp
+actor "Deployment Operator" as DepOp
+actor "Integrator" as Integrator
+
+package "veinmind-tools Suite" {
+    
+    package "Command-Line Interfaces" {
+        [scan-image] as ScanImage
+        [scan-container] as ScanContainer
+        [scan-iac] as ScanIac
+        [./run.sh scan-host image] as QuickStartScript
+    }
+
+    package "Execution & Workflow" {
+        [veinmind-runner] as Runner
+        [Python Plugin Example\n(veinmind/python3.6:1.3.1-stretch)] as PythonPlugin
+    }
+
+    package "Core Engine & SDK" {
+        [veinmind-sdk / libveinmind] as SDK
+        [Docker Authorization Router] as AuthRouter
+        [IaC Scanner & Policy Engine] as IaCEngine
+    }
+
+    package "Reporting & Data" {
+        [Malicious-File Report Data\n(Images, Layers, Files)] as MaliciousReport
+        [IaC Alert Details\n(Rule Metadata, File Locations)] as IaCReport
+    }
+}
+
+cloud "Cloud-Native Infrastructure" {
+    [Docker / Containerd Runtimes] as Runtimes
+    [DockerHub / Registry / Harbor] as Registries
+}
+
+' Relationships & Dependencies
+SecOp --> ScanImage : Invokes
+SecOp --> ScanContainer : Invokes
+SecOp --> QuickStartScript : Executes
+
+DepOp --> Runtimes : Prepares
+DepOp --> Runner : Prepares
+DepOp --> QuickStartScript : Prepares
+
+DevOp --> PythonPlugin : Packages / Develops
+
+Integrator --> AuthRouter : Integrates
+Integrator --> MaliciousReport : Consumes
+
+ScanImage --> SDK
+ScanContainer --> SDK
+ScanIac --> SDK
+PythonPlugin --> SDK
+
+QuickStartScript --> Runner : Starts via parallel containers
+Runner --> Runtimes
+
+AuthRouter --> AuthRouter : Matches Method & URI\n(Returns Action or NoneDockerPlugin)
+
+ScanIac --> IaCEngine
+IaCEngine --> IaCReport : Publishes alert details
+ScanImage --> MaliciousReport : Generates findings
+ScanContainer --> MaliciousReport : Generates findings
+
+Runtimes --> Registries : Pulls images/containers
+
+@enduml

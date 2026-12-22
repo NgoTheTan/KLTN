@@ -1,0 +1,75 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+title POCD Persistent Object Consistency Detection - System Architecture Diagram
+
+actor "User\n(Manager / Unauthenticated / Logged-in)" as User
+
+rectangle "User Interface Layer (Front-End & Back-End Separated)" {
+  component "Registration & Login UI" as UIAuth
+  component "File Management UI" as UIFile
+  component "Detection Configuration UI" as UIConfig
+  component "Detection Result & Repair UI" as UIDetection
+  component "Report Export UI" as UIReport
+  component "Help & Case UI" as UIHelp
+}
+
+rectangle "Business Logic Layer" {
+  component "Account & Session Manager" as BizAuth
+  component "File Management Service" as BizFile
+  component "Rule & Exception Engine" as BizConfig
+  
+  rectangle "Core Analysis & Detection Engine" {
+    component "MDJ Class Diagram Parser" as ParserMDJ
+    component "JDBC Database Connector / Parser" as ParserDB
+    component "JSON Converter (Jackson)" as BizJSON
+    component "Entity & Relationship Matching Engine" as BizMatching
+    component "Inconsistency Detection Service" as BizInconsistency
+    component "Repair Suggestion & Execution Engine" as BizRepair
+  }
+
+  component "Report & History Service" as BizReport
+  component "Help & Case Service" as BizHelp
+  component "Open API Interface" as BizAPI
+}
+
+rectangle "Data Access Layer" {
+  database "Relational Database\n(Users, Files, Configs, History, Logs)" as DBStorage
+}
+
+' User interactions
+User --> UIAuth
+User --> UIFile
+User --> UIConfig
+User --> UIDetection
+User --> UIReport
+User --> UIHelp
+
+' UI to Business Logic
+UIAuth --> BizAuth
+UIFile --> BizFile
+UIConfig --> BizConfig
+UIDetection --> BizInconsistency
+UIDetection --> BizRepair
+UIReport --> BizReport
+UIHelp --> BizHelp
+
+' Internal Business Logic Flows
+ParserMDJ --> BizJSON : MDJ Data
+ParserDB --> BizJSON : Database Data
+BizJSON --> BizMatching : JSON Format
+BizMatching --> BizInconsistency : Matched Entities
+BizInconsistency --> BizRepair : Inconsistency Reports
+
+' Business Logic to Data Access
+BizAuth --> DBStorage
+BizFile --> DBStorage
+BizConfig --> DBStorage
+BizInconsistency --> DBStorage
+BizRepair --> DBStorage
+BizReport --> DBStorage
+BizHelp --> DBStorage
+BizAPI --> DBStorage
+
+@enduml

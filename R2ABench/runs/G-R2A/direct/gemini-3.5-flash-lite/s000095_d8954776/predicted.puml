@@ -1,0 +1,62 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultTextAlignment center
+skinparam nodeStyle rect
+
+title GPSLogger Architecture Diagram
+
+package "Android Device Environment" {
+    package "Android OS (API 2.2+ / API 17+)" {
+        [Google Play Services Framework] as GPSFramework
+    }
+
+    package "GPSLogger Application" {
+        [Main Activity & Fragments] as UIFragments
+        [Event Bus] as EventBus
+        [GPS Logging Service] as LoggingService
+        
+        package "Loggers" {
+            [GPX Logger] as GPXLog
+            [KML Logger] as KMLLog
+            [Text Logger] as TextLog
+        }
+
+        package "Uploaders & Integration" {
+            [OpenGTS Encoder / UDP Client] as OpenGTSClient
+            [Dropbox Integration] as DropboxClient
+            [OpenStreetMap Integration] as OSMClient
+        }
+    }
+}
+
+package "Build & Development Environment" {
+    [Gradle Properties\n(~/.gradle/gradle.properties)] as GradleProps
+    [Local Properties\n(local.properties)] as LocalProps
+}
+
+package "External Services" {
+    [OpenGTS Server\n(UDP Endpoint)] as ExtOpenGTS
+    [Dropbox API] as ExtDropbox
+    [OpenStreetMap API] as ExtOSM
+}
+
+' Relationships & Data Flow
+GradleProps --> OSMClient : Injects GPSLOGGER_OSM_* keys (Build time)
+GradleProps --> DropboxClient : Injects GPSLOGGER_DROPBOX_* keys (Build time)
+LocalProps --> LoggingService : Provides sdk.dir / Android SDK
+
+GPSFramework --> LoggingService : Provides Location Updates
+LoggingService --> EventBus : Publishes Location Events
+EventBus --> UIFragments : Consumes Location Events
+
+LoggingService --> GPXLog : Writes GPS Data
+LoggingService --> KMLLog : Writes GPS Data
+LoggingService --> TextLog : Writes GPS Data
+
+LoggingService --> OpenGTSClient : Sends SerializableLocation / GPRMC
+OpenGTSClient --> ExtOpenGTS : Transmits UDP Datagrams ($GPRMC)
+
+DropboxClient --> ExtDropbox : Syncs / Uploads
+OSMClient --> ExtOSM : Syncs / Uploads
+
+@enduml

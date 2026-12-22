@@ -1,0 +1,145 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundCorner 8
+skinparam linetype ortho
+
+skinparam node {
+  BackgroundColor #F8F9FA
+  BorderColor #6C757D
+  FontColor #212529
+}
+
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #ADB5BD
+  FontColor #343A40
+}
+
+skinparam component {
+  BackgroundColor #E9ECEF
+  BorderColor #495057
+  FontColor #212529
+}
+
+skinparam database {
+  BackgroundColor #E3F2FD
+  BorderColor #1976D2
+  FontColor #0D47A1
+}
+
+skinparam interface {
+  BackgroundColor #343A40
+  BorderColor #343A40
+}
+
+title Indoor Fitness App - System Architecture Diagram
+
+node "Mobile Device (Android 8.0+ / iOS 11.0+)" as MobileNode {
+  package "Presentation Layer (UI)" as UI {
+    component [Main Dashboard & Plan Preview] as Comp_Dashboard
+    component [Exercise & Evaluation Interface\n(Video, Stick Diagram, Scores, Timer)] as Comp_ExerciseUI
+    component [Training History & Calendar UI] as Comp_HistoryUI
+    component [User Profile & Preferences UI] as Comp_ProfileUI
+    component [Casting Management UI] as Comp_CastingUI
+  }
+
+  package "Edge Vision & Evaluation Engine" as VisionEngine {
+    component [Camera Video Capture Module\n(>= 30 fps)] as Comp_CameraModule
+    component [Real-time Pose Estimation Module\n(Skeleton Extraction >= 20 fps)] as Comp_PoseEst
+    component [Posture Comparison & Scoring Engine\n(Standard Skeleton Comparison)] as Comp_Scoring
+    component [Exercise State & Completion Monitor] as Comp_StateMonitor
+  }
+
+  package "Local Communication & Security" as ClientServices {
+    component [LAN Device Discovery & Casting Controller] as Comp_CastingClient
+    component [Data Leakage Protection Module\n(Clipboard, Screenshot, Memory Control)] as Comp_ClientSecurity
+    component [Modular App-Server Client] as Comp_APIClient
+  }
+}
+
+node "Target Android Device (Same LAN)" as TargetDevice {
+  component [Casting Receiver & Display Service\n(Latency <= 100ms video, <= 50ms command)] as Comp_CastingReceiver
+}
+
+node "Backend Application Server" as ServerNode {
+  package "API & Security Layer" as GatewayLayer {
+    component [Identity Verification & RBAC\n(Ordinary User vs. Administrator)] as Comp_Auth
+    component [API Gateway & Request Router] as Comp_Gateway
+  }
+
+  package "Core Business Services" as ServerServices {
+    component [Intelligent Recommendation Engine\n(Plan Generation & Real-time Adjustment)] as Comp_Recommendation
+    component [Report & Poster Generation Service\n(Charts, Textual Analysis, Poster Materials)] as Comp_ReportService
+    component [Training & Profile Management Service] as Comp_TrainingManager
+    component [Standard Movement Library Manager] as Comp_StdManager
+  }
+
+  package "Data Access Layer" as DAL {
+    component [SQL Injection Protection & Precompiled Data Access] as Comp_DAL
+  }
+}
+
+node "Persistence Layer" as StorageNode {
+  database "Relational Database (SQL)" as DB {
+    [User Profiles, Preferences & Auth Data]
+    [Training Plans & Completion Metrics]
+    [Historical Records & Monthly Summaries]
+    [Posture Evaluation & Score Logs]
+  }
+
+  database "Asset & Material Storage" as AssetStore {
+    [Standard Movement & Video Repository]
+    [Generated Posters & Summary Reports]
+  }
+}
+
+' Physical Device Input
+[Mobile Phone Camera] --> Comp_CameraModule : 30+ fps Video Stream
+
+' Internal Mobile Flows
+Comp_CameraModule --> Comp_PoseEst : Raw Video Frames
+Comp_PoseEst --> Comp_Scoring : Extracted Skeleton Data
+Comp_Scoring --> Comp_ExerciseUI : Real-time Score & Stick Diagram
+Comp_PoseEst --> Comp_StateMonitor : Motion State Data
+Comp_StateMonitor --> Comp_ExerciseUI : Completion Degree & Timer
+
+Comp_Dashboard --> Comp_APIClient : Fetch Today's / Full Plan
+Comp_ExerciseUI --> Comp_StateMonitor : Exercise Start / End Trigger
+Comp_HistoryUI --> Comp_APIClient : Query Monthly History
+Comp_ProfileUI --> Comp_APIClient : Update Preferences & Profile
+Comp_CastingUI --> Comp_CastingClient : Initiate Discovery & Cast
+
+Comp_ExerciseUI --> Comp_CastingClient : Rendered Screen Stream
+Comp_ClientSecurity ..> UI : Apply Clipboard & Leakage Controls
+
+' LAN Casting Communication
+Comp_CastingClient --> Comp_CastingReceiver : Discovery & Control Commands (<= 50ms)
+Comp_CastingClient --> Comp_CastingReceiver : Real-Time Video Stream (<= 100ms)
+
+' Client to Server Interfacing
+Comp_APIClient --> Comp_Gateway : Network Protocol Requests
+Comp_Gateway --> Comp_Auth : Verify Identity & Enforce Roles
+
+' Server Internal Routing
+Comp_Gateway --> Comp_Recommendation : Request Plan / Dynamic Adjustment
+Comp_Gateway --> Comp_ReportService : Request Poster / Report Generation
+Comp_Gateway --> Comp_TrainingManager : User Profiles & History Sync
+Comp_Gateway --> Comp_StdManager : Query Standard Videos/Skeleton
+
+Comp_StateMonitor --> Comp_APIClient : Posture & Exercise Result Metrics
+Comp_Recommendation ..> Comp_TrainingManager : Read User Restrictions & Goals
+Comp_ReportService ..> Comp_TrainingManager : Read Session Evaluation Data
+
+' Server to DAL & Persistence
+Comp_Recommendation --> Comp_DAL
+Comp_ReportService --> Comp_DAL
+Comp_TrainingManager --> Comp_DAL
+Comp_StdManager --> Comp_DAL
+
+Comp_DAL --> DB : Parameterized SQL Queries (SQLi Protected)
+Comp_DAL --> AssetStore : Read/Write Video & Material Assets
+Comp_StdManager ..> AssetStore : Reference Standard Datasets
+
+@enduml

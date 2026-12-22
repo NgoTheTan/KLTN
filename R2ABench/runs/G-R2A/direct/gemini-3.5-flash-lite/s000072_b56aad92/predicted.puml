@@ -1,0 +1,58 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor User as "User / Developer"
+actor Integrator as "Build & Deploy Integrator"
+
+package "psmpi Architecture" {
+    
+    package "Verification & Build Subsystem" {
+        [Hwloc Verification Script] as HwlocScript
+        [Manual Autotools Workflow] as Autotools
+        [hwloc-tree Source] as HwlocTree
+    }
+
+    package "Communication Subsystem" {
+        [Lifecycle & Progress Manager] as LifecycleMgr
+        [Connection & One-to-Many Transfer] as CommTransfer
+        
+        package "Send State-Machine" {
+            [Flow Control Evaluator] as FlowCtrl
+            [Send Descriptor Binder] as SendDesc
+            [Packet Buffer Packer] as PktPacker
+            [Rendezvous Controller] as RendezvousCtrl
+        }
+    }
+
+    package "Transport & Network Layer" {
+        [Embedded Libfabric Verbs Provider] as VerbsProvider
+        [Linux Verbs API (libibverbs & librdmacm)] as VerbsAPI
+        [Network Device / Transport Layers (OFI / UCX)] as NetLayer
+    }
+}
+
+' User Interactions
+User --> HwlocScript : `./run-embedded-tests.sh <tarball>`
+User --> Autotools : `./autogen.sh, ./configure, make`
+Integrator --> VerbsProvider : Supplies CFLAGS, LDFLAGS, LD_LIBRARY_PATH
+
+' Verification flow
+HwlocScript --> HwlocTree : Extracts & tests
+Autotools --> HwlocTree : Builds `hwloc-tree/`
+
+' Communication subsystem internal wiring
+LifecycleMgr --> CommTransfer : Manages state & progress
+CommTransfer --> FlowCtrl : Initiates send request
+FlowCtrl --> SendDesc : Checks flow & routes send
+SendDesc --> PktPacker : Direct access disabled (packs payload)
+SendDesc --> NetLayer : Direct access enabled (pinned user data)
+PktPacker --> RendezvousCtrl : Populates packet buffer & control fields (LIBA/OD)
+RendezvousCtrl --> NetLayer : Posts send packet
+
+' Transport integration
+VerbsProvider --> VerbsAPI : Requires >= v1.1.8 / v1.0.16
+VerbsAPI --> NetLayer : Control & data transfer
+VerbsProvider --> NetLayer : Optional verbs transport build
+
+@enduml

@@ -1,0 +1,47 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Web Client" as Client
+
+node "GCP / GKE Cluster" {
+    rectangle "Kubernetes LoadBalancer Service\n(Port 80)" as LB
+    
+    rectangle "Horizontal Pod Autoscaler (HPA)\n(Min: 1, Max: 2, CPU: 80%)" as HPA
+    
+    rectangle "Kubernetes Deployment" {
+        rectangle "ConfigMap\n('topic')" as ConfigMap
+        
+        node "Adapter Pod / VM Instance" {
+            rectangle "Environment Variable\n(SYMBOL)" as EnvVar
+            
+            rectangle "exec.sh Entrypoint" as Entrypoint
+            
+            rectangle "Node.js pulltop Process" as Pulltop
+            
+            rectangle "websocketd\n(Port 8080)" as WebSocketD
+            
+            database "Message Cache\n(Last 10 Messages)" as Cache
+        }
+    }
+}
+
+cloud "Google Cloud Pub/Sub" {
+    queue "Pub/Sub Topic" as Topic
+    queue "Pub/Sub Subscription" as Subscription
+}
+
+Client --> LB : WebSocket Connection\n(TCP 80)
+LB --> WebSocketD : Forwards Traffic\n(Port 8080)
+
+ConfigMap --> EnvVar : Inject Topic ID
+EnvVar --> Entrypoint : Pass SYMBOL parameter
+Entrypoint --> Pulltop : Starts process
+Pulltop --> Subscription : Consumes messages\n(1 subscription per instance)
+Subscription --> Topic : Reads from topic
+Pulltop --> Cache : Stores up to 10 recent messages
+Cache --> WebSocketD : Supplies cached messages
+WebSocketD --> Client : Streams output over WebSocket
+
+HPA --> "Kubernetes Deployment" : Scales based on CPU
+@enduml

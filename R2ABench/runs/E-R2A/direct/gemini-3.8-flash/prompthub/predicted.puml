@@ -1,0 +1,146 @@
+@startuml
+skinparam componentStyle uml2
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+skinparam BoxPadding 10
+skinparam ParticipantPadding 10
+
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+
+skinparam rectangle {
+    BackgroundColor<<ClientLayer>> #F8F9FA
+    BorderColor<<ClientLayer>> #6C757D
+    BackgroundColor<<Container>> #E9ECEF
+    BorderColor<<Container>> #495057
+}
+
+skinparam package {
+    BackgroundColor #FFFFFF
+    BorderColor #ADB5BD
+}
+
+skinparam component {
+    BackgroundColor #EDF2F7
+    BorderColor #4A5568
+    FontColor #1A202C
+}
+
+skinparam database {
+    BackgroundColor #FEFCBF
+    BorderColor #B7791F
+}
+
+skinparam node {
+    BackgroundColor #EDFDFD
+    BorderColor #319795
+}
+
+header PromptHub Architecture
+title PromptHub System Architecture Diagram (SRS Coverage)
+
+actor "Visitor / User / Creator" as User
+actor "Administrator" as Admin
+
+rectangle "Client Tier" <<ClientLayer>> {
+    component [Web Browser\n(Chrome, Safari, Firefox)] as BrowserClient
+    
+    package "Front-End Presentation Module (Vue.js / jQuery / HTML5 / CSS)" as FrontEnd {
+        component [Home & Artwork Feed View] as FE_Home
+        component [Search & Categorization View] as FE_Search
+        component [Artwork Detail & Discussion View] as FE_Detail
+        component [Upload & Artwork Edit View] as FE_Upload
+        component [User Profile & Social View\n(Favorites, History, Follows)] as FE_Profile
+        component [Notification View] as FE_Notify
+        component [Admin Governance & Review View] as FE_Admin
+    }
+}
+
+node "Server Runtime Environment (Ubuntu 22.04 LTS)" {
+    node "Docker Runtime (v20.10.17)" {
+        
+        package "Security & Ingress Gateway" {
+            component [Firewall, CORS & Reverse Proxy\n(HTTPS, Attack Prevention: XSS, SQLi)] as Gateway
+        }
+
+        package "Back-End Module (Django Web Framework)" as BackEnd {
+            component [Authentication & Account Manager\n(DR-001, DR-002, DR-015)] as Mod_Auth
+            component [User & Relationship Service\n(Follows, Fans, History DR-010/011)] as Mod_User
+            component [Artwork Management Service\n(Upload, Edit, Detail, Query DR-003/005)] as Mod_Artwork
+            component [Content Review & Governance Service\n(Artwork Queue, Comments DR-004)] as Mod_Review
+            component [Favorite Management Service\n(Public/Private Categories DR-008/009)] as Mod_Favorite
+            component [Discussion & Comment Service\n(Comments, Nested Replies DR-006/007)] as Mod_Comment
+            component [Notification & Event Dispatcher\n(Review, Comment Triggers DR-013)] as Mod_Notify
+            component [Logging & Health Monitor\n(Disk Usage, Error Alerts DR-014)] as Mod_Log
+        }
+
+        package "Algorithm Support Module (Python)" as AlgoModule {
+            component [Popularity Ranking Engine\n(Sorting by Popularity/Recency)] as Algo_Pop
+            component [Personalized Recommendation Engine\n(PyTorch / TensorFlow)\n(DR-012: Signals, Prefs, Toggles)] as Algo_Pers
+        }
+
+        package "Persistence Tier" as StorageLayer {
+            database "SQLite Database\n(Relational Data Store)" as DB_SQLite {
+                folder "Users & Auth" as Tbl_User
+                folder "Artworks & Prompts" as Tbl_Art
+                folder "Reviews & Queues" as Tbl_Review
+                folder "Favorites & Follows" as Tbl_Fav
+                folder "Comments & Replies" as Tbl_Comm
+                folder "Notifications & History" as Tbl_Notif
+            }
+            
+            database "File System / Media Store\n(AI Artworks & Uploaded Assets)" as MediaStore
+            database "Log Store & System Journal" as LogStore
+        }
+    }
+}
+
+cloud "External / Supporting Services" {
+    component [SMTP Email Service\n(Verification Codes & Developer Alerts)] as EmailService
+    database "Offsite Disaster Recovery Backup\n(NFR-007 Offsite Storage)" as BackupService
+}
+
+' Client & Front-end connections
+User --> BrowserClient : Uses GUI
+Admin --> BrowserClient : Manages Governance
+BrowserClient --> FrontEnd : Loads Web Application
+
+' Front-end to Gateway
+FrontEnd --> Gateway : Secure HTTP / HTTPS
+
+' Gateway to Services
+Gateway --> Mod_Auth
+Gateway --> Mod_User
+Gateway --> Mod_Artwork
+Gateway --> Mod_Review
+Gateway --> Mod_Favorite
+Gateway --> Mod_Comment
+Gateway --> Mod_Notify
+
+' Inter-service communication
+Mod_Artwork --> Algo_Pop : Requests Ranking
+Mod_Artwork --> Algo_Pers : Fetches Recommendations
+Algo_Pers ..> Mod_User : Reads Signals (History, Preferences)
+Algo_Pers ..> Mod_Artwork : Queries Artwork Metadata
+
+Mod_Review --> Mod_Notify : Triggers Review Event
+Mod_Comment --> Mod_Notify : Triggers Comment/Reply Event
+
+' Back-end to Database & Media
+Mod_Auth --> DB_SQLite
+Mod_User --> DB_SQLite
+Mod_Artwork --> DB_SQLite
+Mod_Artwork --> MediaStore : Saves/Retrieves Images
+Mod_Review --> DB_SQLite
+Mod_Favorite --> DB_SQLite
+Mod_Comment --> DB_SQLite
+Mod_Notify --> DB_SQLite
+Mod_Log --> LogStore : Writes Audits/Logs
+
+' External connections
+Mod_Auth ..> EmailService : Verification Codes
+Mod_Log ..> EmailService : Error Alerts
+DB_SQLite ..> BackupService : Scheduled Disaster Recovery Backup
+MediaStore ..> BackupService : Backup Sync
+
+@enduml

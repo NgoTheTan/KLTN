@@ -1,0 +1,92 @@
+@startuml
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+skinparam shadowing false
+left to right direction
+
+actor "Learner" as learner
+actor "Model Contributor" as contributor
+actor "Administrator" as admin
+
+package "Client Layer (Browser / B/S Architecture)" {
+    interface "Browser Console" as consoleUI
+    
+    package "Web Front-End Module" {
+        [Navigation & UI Layout] as navUI
+        [Account Management UI] as accountUI
+        [Model Search & Viewing UI] as searchUI
+        [Model Contribution & Online Editor UI] as editorUI
+        [Evolution Relationship Topology UI] as evolutionUI
+        [User Management UI] as userMgmtUI
+    }
+}
+
+learner --> navUI
+learner --> searchUI
+learner --> evolutionUI
+
+contributor --> navUI
+contributor --> accountUI
+contributor --> searchUI
+contributor --> editorUI
+contributor --> evolutionUI
+
+admin --> navUI
+admin --> accountUI
+admin --> userMgmtUI
+admin --> searchUI
+
+package "Back-End Layer" {
+    [API Gateway & Router\n(HTTP/HTTPS/TLS)] as gateway
+
+    package "Core Services" {
+        [Authentication & Security Service\n(OAuth 2.0 / 2FA / TLS / AES-DES)] as authService
+        [User & Permission Service] as userService
+        [Model Management Service\n(ONNX / PyTorch Source Handling)] as modelService
+        [Evolution Relationship Service\n(Topology & Layer Reuse)] as evolutionService
+        [Dataset & Performance Metric Service] as datasetService
+    }
+}
+
+package "Algorithm Support Layer" {
+    [Algorithm Support Module] as algoModule
+    [Model Topology & Layer Parser] as parser
+    interface "Python Library Interface" as pyInterface
+    
+    algoModule -- pyInterface
+    algoModule --> parser
+}
+
+package "Data Persistence Layer" {
+    database "MySQL Database\n(Users, Roles, Model Attributes,\nDatasets, Performance Metrics)" as mysqlDB
+    database "Neo4j Graph Database\n(Model Evolution Graphs,\nComputational Layer Reuse)" as neo4jDB
+}
+
+' Client to Backend
+navUI ..> gateway : HTTPS / TCP / IP
+accountUI ..> gateway
+searchUI ..> gateway
+editorUI ..> gateway
+evolutionUI ..> gateway
+userMgmtUI ..> gateway
+
+' Gateway to Services
+gateway --> authService
+gateway --> userService
+gateway --> modelService
+gateway --> evolutionService
+gateway --> datasetService
+
+' Service Relationships
+authService --> userService : Verify Permissions & Session
+modelService --> algoModule : Trigger Model Parsing & Verification
+evolutionService --> algoModule : Compute Topology & Structural Differences
+
+' Services to Persistence
+userService --> mysqlDB : User Credentials & Permission Applications
+modelService --> mysqlDB : Model Basic Attributes & Source References
+datasetService --> mysqlDB : Base Datasets & Metrics Data
+
+evolutionService --> neo4jDB : Evolution Relationships & Topology Graphs
+modelService --> neo4jDB : Model Node Graphs
+@enduml

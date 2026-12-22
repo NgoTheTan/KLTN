@@ -1,0 +1,71 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam nodeBackgroundColor #F8F9FA
+skinparam nodeBorderColor #333333
+skinparam componentBackgroundColor #E9ECEF
+skinparam componentBorderColor #495057
+skinparam databaseBackgroundColor #DEE2E6
+skinparam databaseBorderColor #343A40
+skinparam actorBackgroundColor #FFF3CD
+skinparam actorBorderColor #856404
+
+left to right direction
+
+actor "Guest" as guest
+actor "Registered User\n(Customer / Seller)" as user
+actor "Administrator" as admin
+
+node "Client Tier (Presentation Layer)" {
+    component "WeChat Mini Program\n(Android 5.0+, WeChat 8.0+)" as wechatClient {
+        component "Product Browsing UI\n(Popular / Categories / Details)" as uiBrowse
+        component "Personal Center UI\n(Favorites / Order Records)" as uiProfile
+        component "Order Management UI\n(Create / Remarks / Confirm / Cancel)" as uiOrder
+    }
+    
+    component "Administration Backend UI\n(Product, Order, User, Logs)" as uiAdmin
+}
+
+node "Business Layer" {
+    component "Security & Auth Service\n(Permission Control, Anti-Malware)" as srvAuth
+    component "Product Service\n(Popularity Rules, Search & Categories)" as srvProduct
+    component "Order Service\n(Creation, Remarks, Status Updates)" as srvOrder
+    component "User & Profile Service\n(Favorites, User Accounts)" as srvUser
+    component "Administration Service\n(Product, Order, User Management)" as srvAdmin
+    component "Observability & Monitoring\n(Metrics, Logs, Fault Localization)" as srvObservability
+}
+
+node "Data Layer" {
+    component "Data Access Components\n(Validation & Sanitization)" as dataAccess
+}
+
+database "Data Entity Layer (Database)" as db {
+    folder "Relational / Storage" {
+        [User & Permission Data]
+        [Product & Tag Data]
+        [Order & Favorite Data]
+        [Admin Logs & Monitoring Data]
+    }
+}
+
+guest --> uiBrowse
+user --> uiBrowse
+user --> uiProfile
+user --> uiOrder
+admin --> uiAdmin
+
+uiBrowse --> srvProduct
+uiProfile --> srvUser
+uiProfile --> srvOrder
+uiOrder --> srvOrder
+uiAdmin --> srvAdmin
+
+srvAuth -[hidden]-> srvProduct
+srvProduct --> dataAccess
+srvOrder --> dataAccess
+srvUser --> dataAccess
+srvAdmin --> dataAccess
+srvObservability --> dataAccess
+
+dataAccess --> db
+
+@enduml

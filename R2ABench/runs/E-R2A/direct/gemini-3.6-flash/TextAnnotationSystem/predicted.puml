@@ -1,0 +1,134 @@
+@startuml
+skinparam componentStyle uml2
+skinparam backgroundColor white
+skinparam handwritten false
+skinparam packageStyle frame
+skinparam shadowing false
+
+title Intelligent Text Annotation System (ITAS) - System Architecture Diagram
+
+' User Actors
+actor "System Annotation Administrator" as Admin
+actor "Data Annotator" as Annotator
+actor "Researcher" as Researcher
+
+' Client Layer
+node "Client Layer (Web Environment)" {
+  component "Vue.js 3.0 Front-End Application" as VueApp {
+    [Vue Router]
+    [Pinia State Management]
+    [Ant Design Vue UI Components]
+    [Axios HTTP Client]
+  }
+}
+
+' Deployment Environment: Docker on Tencent Cloud
+frame "Tencent Cloud Platform (Docker Containers)" {
+
+  ' Edge & Reverse Proxy Layer
+  node "Edge & Gateway Infrastructure" {
+    [Nginx Reverse Proxy] as Nginx
+    [Spring Cloud Gateway] as Gateway
+    [Spring Security Module] as Security
+  }
+
+  ' Microservices Application Layer
+  node "Application Microservices Layer (Spring Boot / Spring Cloud)" {
+    
+    package "Text Annotation Subsystem" {
+      [User & Role Controller] as UserCtrl
+      [Annotation Project & Annotator Manager] as ProjectSvc
+      [Document & Tag Manager] as DocumentSvc
+      [Annotation Task & Mark Manager] as TaskSvc
+      [Annotation Result & Export Service] as ResultSvc
+    }
+    
+    package "Intelligent Mining Subsystem" {
+      [Mining Workflow Controller] as MiningCtrl
+      [Document Upload Service] as UploadSvc
+      [Document Format Converter Service] as ConverterSvc
+      [Model Selection & Extraction Engine] as ExtractionEngine
+    }
+    
+    [MyBatis / MyBatis Plus ORM] as ORM Layer
+  }
+
+  ' Message Queue Component
+  node "Asynchronous Processing" {
+    queue "RabbitMQ Message Queue" as RabbitMQ
+  }
+
+  ' Storage Layer
+  node "Data Storage & Caching Layer" {
+    database "MySQL Database\n(Structured Storage)" as MySQL {
+      folder "Relational Tables" {
+        [User & Role Records]
+        [Project & Annotator Mapping]
+        [Document Index & Metadata]
+        [Tag, Task & Mark Records]
+        [Persisted Annotation Results]
+      }
+    }
+    
+    database "MinIO Object Storage\n(Unstructured Storage)" as MinIO {
+      folder "Document Bucket" {
+        [PDF Files]
+        [HTML Files]
+        [TXT Files]
+      }
+    }
+    
+    database "Redis Cache\n(Caching Layer)" as Redis {
+      [Session & Token Cache]
+      [Task & Query Cache]
+    }
+  }
+}
+
+' External AI / ML Models Layer
+cloud "AI / ML Integration Layer" {
+  component [BERT Model Service] as BERT
+  component [GPT API / ChatGPT Interface] as GPTAPI
+}
+
+' User Interaction Flows
+Admin --> VueApp : Preset definition, Project setup,\nAnnotator assignment, Data export
+Annotator --> VueApp : Task execution, Mark submission,\nTask completion status
+Researcher --> VueApp : Document upload, Model selection,\nInformation extraction & mining
+
+' Routing & Gateway Communication
+VueApp --> Nginx : Async HTTP Requests (Axios)
+Nginx --> Gateway : Request Forwarding & Load Balancing
+Gateway --> Security : Authentication & Authorization
+
+' Gateway to Services Dispatch
+Security --> UserCtrl
+Security --> ProjectSvc
+Security --> DocumentSvc
+Security --> TaskSvc
+Security --> ResultSvc
+Security --> MiningCtrl
+
+' Internal Subsystem Interactions & Asynchronous Queue
+UploadSvc --> ConverterSvc : Trigger conversion
+ConverterSvc <--> RabbitMQ : Async File Format Conversion Tasks (PDF/HTML/TXT)
+ResultSvc ..> ExtractionEngine : Provides Annotated Data for Mining (AD-001)
+
+' Model Engine Invocation
+ExtractionEngine --> BERT : Automated Paragraph Localization\n& Entity Recognition
+ExtractionEngine --> GPTAPI : Third-Party API Model Invocation\n& Few-Shot Extraction
+
+' Data Layer Access
+Text Annotation Subsystem --> ORM Layer
+Intelligent Mining Subsystem --> ORM Layer
+ORM Layer --> MySQL : Read/Write Structured Records
+
+UserCtrl --> Redis : Access Session Cache
+ProjectSvc --> Redis : Cache Query Results
+ExtractionEngine --> Redis : High-Speed Access Cache
+
+DocumentSvc --> MinIO : Store/Retrieve Original Documents
+UploadSvc --> MinIO : Save Uploaded Files
+ConverterSvc --> MinIO : Store PDF / HTML / TXT Representations
+
+@enduml

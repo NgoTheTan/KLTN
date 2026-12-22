@@ -1,0 +1,48 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Deployment Operator" as operator
+actor "Infrastructure Administrator" as admin
+actor "DevOps Engineer" as devops
+
+rectangle "Terraform Execution Environment" {
+  component "Terraform CLI\n(Init, Plan, Apply)" as tf_cli
+  component "Variable Files\n(terraform.tfvars / JSON)" as tf_vars
+}
+
+rectangle "OCI Infrastructure & Network Prerequisites" {
+  database "OCI Tenancy &\nCompartment" as oci_tenancy
+  component "Existing OCI Network Objects\n(VCN, Subnets, Route Tables,\nDHCP, Security Lists)" as oci_network
+  component "Bastion Host\n(bastion_host)" as bastion
+  component "NAT Gateway &\nLoad Balancer" as nat_lb
+}
+
+rectangle "Provisioned Jenkins Cluster" {
+  node "Jenkins Master Instance\n(Public/Private Subnet)" as jenkins_master {
+    component "Jenkins Master Service\n(HTTP, JNLP Ports)" as master_svc
+  }
+  node "Jenkins Slave / Agent Instances\n(Private Subnets / NAT)" as jenkins_slaves {
+    component "Jenkins Agents\n(JNLP Communication)" as slave_svc
+  }
+}
+
+operator --> tf_cli : Executes Commands
+admin --> oci_network : Prepares Network
+devops --> tf_vars : Configures Variables
+
+tf_vars --> tf_cli : Consumes Variables
+tf_cli --> oci_tenancy : Authenticates & Deploys
+tf_cli --> oci_network : Targets Existing Subnets / VCN
+
+oci_network ..> bastion : Uses for Private Access
+oci_network ..> nat_lb : Uses for Public Access / NAT
+
+tf_cli --> jenkins_master : Provisions Master
+tf_cli --> jenkins_slaves : Provisions Slaves (slave_count)
+
+jenkins_master --> jenkins_slaves : JNLP Master-to-Slave Communication (CI-002)
+bastion ..> jenkins_master : Bastion-Mediated Access (CI-003)
+bastion ..> jenkins_slaves : Bastion-Mediated Access (CI-003)
+
+@enduml

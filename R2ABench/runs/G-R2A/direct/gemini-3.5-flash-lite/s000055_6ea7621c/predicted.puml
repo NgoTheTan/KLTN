@@ -1,0 +1,35 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "End User" as user
+actor "Deployer / Operator" as deployer
+
+node "Client Environment" {
+  component "Web Browser\n(HTML, CSS, JS, Image Assets)" as browser
+}
+
+node "Deployment Environment (Heroku)" {
+  node "Node.js Server Runtime (CommonJS)" {
+    component "HTTP Router\n(Substring 'search' matching)" as router
+    component "Request Handler\n(Home, Static, 404)" as handler
+    component "Autocomplete / Search-Hint Algorithm\n(Prefix match, max 10)" as searchAlgo
+    component "Public Asset Directory\n(HTML, CSS, JS, JPG, ICO)" as staticAssets
+    database "Local JSON Data Source\n(Nobel Prize Laureates)" as localData
+  }
+}
+
+user --> browser : Enters text into search input
+browser --> router : HTTP Request (GET /, /search, or static assets)
+
+deployer --> "Node.js Server Runtime (CommonJS)" : Runs Node.js start script
+
+router --> searchAlgo : Delegates requests containing 'search'
+router --> handler : Delegates non-search / non-home requests
+
+handler --> staticAssets : Reads public files (HTML, CSS, JS, etc.)
+searchAlgo --> localData : Queries laureate data (firstname, etc.)
+
+searchAlgo --> browser : Returns array of laureate names
+handler --> browser : Returns static assets / Home page / 404
+@enduml

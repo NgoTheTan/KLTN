@@ -1,0 +1,34 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "HTTP Client" as Client
+actor "Operator" as Operator
+actor "Test Engineer" as Tester
+actor "Integrator" as Integrator
+
+node "Kubernetes Node / Host Environment" {
+    rectangle "host-scanner (Privileged DaemonSet)" {
+        component "HTTP API Service" as ApiService
+        component "CNI Resolver" as CniResolver
+        component "JSON Sanitizer" as JsonSanitizer
+    }
+
+    folder "Host Filesystem Paths" {
+        file "/etc, /run, /var/lib" as HostFiles
+    }
+}
+
+package "Testing Environment" {
+    component "E2E Test Suite\n(Go Build Tags)" as TestSuite
+}
+
+Client --> ApiService : HTTP GET requests\n(e.g., /doesnotexist -> 404)
+Operator --> ApiService : Deploys DaemonSet
+Integrator --> CniResolver : Runtime config, CLI args, config-files
+CniResolver --> HostFiles : Resolves paths (/etc/cni/, /var/lib/cni/)
+JsonSanitizer --> JsonSanitizer : Removes encryption secrets from control-plane JSON
+Tester --> TestSuite : Executes tests with //go:build <provider>
+TestSuite --> ApiService : Validates endpoints & behavior
+
+@enduml

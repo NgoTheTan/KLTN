@@ -1,0 +1,46 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "Epidemiological Form Filler" as Filler
+actor "Epidemiological Analyst" as Analyst
+
+rectangle "EIVAS Web Application" {
+    rectangle "Front-End Presentation Layer" {
+        component [Web Browser UI\n(Reporting, Management, Maps, Charts)] as UI
+    }
+    
+    rectangle "Back-End Business Logic Layer" {
+        component [Core Business Service\n(Reporting, Case Mgmt, Search/Filter)] as BizService
+        component [Security & Rate Limiting\n(Encryption & IP Cooldown)] as SecurityService
+        component [Algorithm & Analysis Module\n(Flow Maps, Clustering, Heatmaps, Statistics)] as AlgoModule
+    }
+    
+    rectangle "Data Layer" {
+        database [Back-End Database\n(Cases, Itineraries, Associations)] as DB
+    }
+    
+    rectangle "Infrastructure" {
+        node [Primary Server] as PrimaryServer
+        node [Backup Server\n(Failover 20 mins)] as BackupServer
+    }
+}
+
+' User interactions
+Filler --> UI : Enter & Submit Case Data
+Analyst --> UI : Query, Analyze & View Charts
+
+' UI to Services
+UI --> SecurityService : HTTP/HTTPS Requests (Encrypted Personal Info)
+SecurityService --> BizService : Validated & Cooled-down Requests
+
+' Service interactions
+BizService --> DB : CRUD Cases, Itineraries & Associations
+BizService --> AlgoModule : Request Risk Calculations & Graphs
+AlgoModule --> DB : Fetch Data for Analysis & Statistics
+UI --> DB : Direct Query / Feedback via Services
+
+' Infrastructure context
+PrimaryServer -[hidden]-> BackupServer
+
+@enduml

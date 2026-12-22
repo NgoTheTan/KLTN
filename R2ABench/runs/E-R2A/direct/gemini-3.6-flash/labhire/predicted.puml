@@ -1,0 +1,180 @@
+@startuml
+skinparam componentStyle uml2
+skinparam backgroundColor #FFFFFF
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam component {
+    BackgroundColor #F8F9FA
+    BorderColor #343A40
+    FontColor #212529
+}
+skinparam package {
+    BorderColor #6C757D
+    FontColor #495057
+}
+skinparam database {
+    BackgroundColor #E9ECEF
+    BorderColor #495057
+}
+
+title LabHire System Architecture Diagram
+
+actor "Student User" as Student
+actor "Enterprise Student" as EntStudent
+actor "Mentor User" as Mentor
+actor "Administrator" as Admin
+
+package "Clients & Presentation Layer" {
+    [Mobile Interface\n(Android/iOS/WeChat)] as MobileUI
+    [Desktop Web Interface\n(Chrome/Firefox/Edge)] as WebUI
+    
+    component "View Components" {
+        [Project Recommendation & Search Pages] as ProjectViews
+        [Project Publication & Management Pages] as MentorViews
+        [Personal Info & Resume Upload Pages] as UserViews
+        [Community & Referral Post Pages] as CommunityViews
+        [Admin Audit & Governance Console] as AdminViews
+    }
+}
+
+package "API Gateway & Security Layer" {
+    [API Gateway & Router] as Gateway
+    [Permission Control & Encryption Module] as SecurityModule
+}
+
+package "Core Business Logic Layer" {
+    package "User & Identity Subsystem" {
+        [User Auth Service] as AuthService
+        [Campus & Enterprise Email Verifier] as EmailVerifier
+        [Enterprise Certification Module] as EntCertModule
+        [Profile & Resume Management] as ProfileService
+    }
+
+    package "Research Project Subsystem" {
+        [Project Management Service] as ProjectService
+        [Application & Screening Service] as AppService
+        [Teacher-Student Mutual Evaluation Engine] as EvalEngine
+    }
+
+    package "Recommendation Subsystem" {
+        [Personalized Recommendation Engine] as RecEngine
+        note right of RecEngine
+          - Collaborative Filtering
+          - Tag Matching
+          - Cold-Start Strategy
+        end note
+    }
+
+    package "Community & Content Subsystem" {
+        [Post & Referral Service] as PostService
+        [Comment Management Service] as CommentService
+        [Popularity Sorting Engine] as PopularityEngine
+        note right of PopularityEngine
+          Calculates like, comment,
+          view counts & time-decay
+        end note
+    }
+
+    package "Communication & Notification Subsystem" {
+        [Encrypted Direct Chat Service] as ChatService
+        [Notification Engine] as NotificationEngine
+    }
+
+    package "Review & Risk Control Governance Subsystem" {
+        [Identity & Qualification Review Service] as ReviewService
+        [Content Moderation Service] as ModerationService
+        [Risk Control Logs & Audit Alerts] as AuditService
+    }
+}
+
+package "Data & Storage Layer" {
+    database "Back-end Relational Database" as MainDB {
+        [User Accounts & Auth Data]
+        [Projects & Applications Data]
+        [Community Posts & Comments]
+        [Mutual Evaluation Data]
+        [Review & Audit Records]
+    }
+    
+    database "File Storage System" as FileStorage {
+        [Resume Files (PDF, <=10MB)]
+    }
+}
+
+package "External Interface Dependencies" {
+    [Campus/Enterprise Email Service Provider] as ExtEmailProvider
+}
+
+' Connections: User Roles -> Client Layer
+Student --> MobileUI
+Student --> WebUI
+EntStudent --> MobileUI
+EntStudent --> WebUI
+Mentor --> MobileUI
+Mentor --> WebUI
+Admin --> WebUI
+
+MobileUI --> ProjectViews
+MobileUI --> UserViews
+MobileUI --> CommunityViews
+WebUI --> ProjectViews
+WebUI --> MentorViews
+WebUI --> UserViews
+WebUI --> CommunityViews
+WebUI --> AdminViews
+
+' Client Layer -> Gateway
+ProjectViews --> Gateway
+MentorViews --> Gateway
+UserViews --> Gateway
+CommunityViews --> Gateway
+AdminViews --> Gateway
+
+' Gateway -> Security & Services
+Gateway --> SecurityModule
+SecurityModule --> AuthService
+SecurityModule --> ProjectService
+SecurityModule --> PostService
+SecurityModule --> ReviewService
+
+' Identity Services
+AuthService --> EmailVerifier
+EntCertModule --> EmailVerifier
+EmailVerifier --> ExtEmailProvider
+ProfileService --> FileStorage
+
+' Project Services
+ProjectService --> AppService
+ProjectService --> EvalEngine
+AppService --> RecEngine
+ProjectService --> RecEngine
+
+' Community Services
+PostService --> PopularityEngine
+CommentService --> PopularityEngine
+PostService --> ModerationService
+CommentService --> ModerationService
+
+' Communication Services
+ChatService --> NotificationEngine
+AppService --> NotificationEngine
+PostService --> NotificationEngine
+ReviewService --> NotificationEngine
+NotificationEngine --> ExtEmailProvider
+
+' Governance Services
+ReviewService --> AuditService
+ModerationService --> AuditService
+
+' Services -> Database
+AuthService --> MainDB
+ProfileService --> MainDB
+ProjectService --> MainDB
+AppService --> MainDB
+EvalEngine --> MainDB
+PostService --> MainDB
+CommentService --> MainDB
+ReviewService --> MainDB
+AuditService --> MainDB
+
+@enduml

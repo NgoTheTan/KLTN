@@ -1,0 +1,131 @@
+@startuml
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName "Helvetica", "Arial", sans-serif
+skinparam defaultFontSize 12
+skinparam packageTitleFontStyle bold
+
+skinparam node {
+  BackgroundColor #F4F6F9
+  BorderColor #4B6584
+}
+
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #2D98DA
+  FontColor #1E272C
+}
+
+skinparam database {
+  BackgroundColor #EAF2F8
+  BorderColor #2980B9
+}
+
+skinparam queue {
+  BackgroundColor #FCF3CF
+  BorderColor #D4AC0D
+}
+
+skinparam cloud {
+  BackgroundColor #EBDEF0
+  BorderColor #884EA0
+}
+
+actor "System Annotation\nAdministrator" as Admin
+actor "Data Annotator" as Annotator
+actor "Researcher" as Researcher
+
+node "Client Tier" {
+  component "ITAS Web Front-End\n(Vue.js 3 / Ant Design / Pinia / Axios)" as WebUI {
+    portin "UI-001/002 Auth & Profile" as P_Auth
+    portin "UI-004 Project & Task UI" as P_AnnoUI
+    portin "UI-003 Mining & Extraction UI" as P_MineUI
+  }
+}
+
+Admin --> P_Auth
+Admin --> P_AnnoUI
+Annotator --> P_AnnoUI
+Researcher --> P_Auth
+Researcher --> P_MineUI
+
+node "Tencent Cloud Infrastructure (Docker Containers)" {
+
+  node "Edge & Routing Layer" {
+    component "Nginx Reverse Proxy & Load Balancer" as Nginx
+    component "Spring Cloud Gateway\n& Spring Security" as Gateway
+    component "Spring Cloud Services\n(Service Discovery & Config)" as SC_Registry
+  }
+
+  node "Backend Microservices (Spring Boot / Spring Cloud)" {
+
+    package "Text Annotation Subsystem" {
+      component "Annotation Service" as AnnoService {
+        [Project & Preset Controller]
+        [Annotator & Task Controller]
+        [Document & File Controller]
+        [Tag & Mark Controller]
+        [Result Export Controller]
+      }
+    }
+
+    package "Intelligent Mining Subsystem" {
+      component "Mining Service" as MiningService {
+        [Document Upload & Mining Controller]
+        [Model Selection Controller]
+        [Information Extraction Controller]
+        [Few-Shot Learning Controller]
+      }
+    }
+
+    package "Asynchronous Processing Pipeline" {
+      component "Document Conversion Service\n(PDF / HTML / TXT Converter)" as DocWorker
+      queue "RabbitMQ Message Broker" as RabbitMQ
+    }
+  }
+
+  node "Persistence & Cache Tier" {
+    database "MySQL (Relational Database)\n[MyBatis-Plus ORM]\n---\n* Users, Roles & Presets\n* Projects & Task Allocations\n* Document Relations & Indexes\n* Tags, Marks & Annotation Results" as MySQL
+
+    database "MinIO Object Storage\n---\n* Raw Uploaded Documents\n* Converted Formats (PDF/HTML/TXT)\n* Document Binary Attachments" as MinIO
+
+    database "Redis Cache\n---\n* Session & Auth Tokens\n* Task & Query Cache" as Redis
+  }
+}
+
+cloud "AI / ML Integration Layer" {
+  component "BERT Model Engine\n(Paragraph Localization & Entity Recognition)" as BERT
+  cloud "Third-Party GPT API / ChatGPT Interface\n(Entity Annotation & Few-Shot Mining)" as GPT_API
+}
+
+' Front-End to Gateway
+WebUI --> Nginx : HTTPS / REST (Axios)
+Nginx --> Gateway : Reverse Proxy / Load Balancing
+Gateway .down.> SC_Registry : Route Discovery
+
+' Gateway to Services
+Gateway --> AnnoService : Route API Calls (API-001)
+Gateway --> MiningService : Route API Calls (API-002)
+
+' Annotation Subsystem interactions
+AnnoService --> MySQL : Store & Query Structured Entities
+AnnoService --> MinIO : Read/Write Document Objects
+AnnoService --> Redis : Access Cached Data
+AnnoService --> RabbitMQ : Dispatch Format Conversion Tasks
+AnnoService ..> MiningService : Share Annotation Results for Mining (AD-001)
+
+' Mining Subsystem interactions
+MiningService --> MySQL : Store Metadata & Extraction Results
+MiningService --> MinIO : Fetch Unannotated / Processed Files
+MiningService --> RabbitMQ : Trigger File Conversion
+MiningService --> Redis : Cache Model Inferences
+MiningService --> BERT : Invoke Local Paragraph/Entity Models
+MiningService --> GPT_API : Invoke Third-Party Extraction APIs (API-003)
+
+' Async worker interactions
+RabbitMQ --> DocWorker : Consume Conversion Tasks (NFR-009)
+DocWorker --> MinIO : Read Source / Store Converted Docs (DIF-001)
+DocWorker --> MySQL : Update Document Status & References
+
+@enduml

@@ -1,0 +1,53 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam DefaultTextAlignment center
+skinparam NodePadding 10
+skinparam PackagePadding 10
+
+title Deep Learning Model Sharing Platform - System Architecture Diagram
+
+node "Client Environment (Modern Browsers)" {
+    [Vue.js UI Frontend]
+    note right of [Vue.js UI Frontend]
+        - TypeScript
+        - Multilingual (CN / EN)
+        - Minimalist Theme
+    end note
+}
+
+node "Application Server (x86-64 / ARM)" {
+    package "Spring Boot Application" {
+        [Authentication & Security Module]
+        [Account & Follow Management Service]
+        [Q&A Community Service]
+        [Blog Sharing Service]
+        [Model Library & Invocation Service]
+        [Dataset Management Service]
+        [Recommendation Engine]
+        [Administrator Governance Service]
+    }
+}
+
+database "Data Tier" {
+    [MySQL Database\n(SQL Storage)]
+}
+
+[Vue.js UI Frontend] --> [Authentication & Security Module] : HTTPS / REST
+[Vue.js UI Frontend] --> [Account & Follow Management Service] : HTTPS / REST
+[Vue.js UI Frontend] --> [Q&A Community Service] : HTTPS / REST
+[Vue.js UI Frontend] --> [Blog Sharing Service] : HTTPS / REST
+[Vue.js UI Frontend] --> [Model Library & Invocation Service] : HTTPS / REST
+[Vue.js UI Frontend] --> [Dataset Management Service] : HTTPS / REST
+[Vue.js UI Frontend] --> [Recommendation Engine] : HTTPS / REST
+[Vue.js UI Frontend] --> [Administrator Governance Service] : HTTPS / REST
+
+[Authentication & Security Module] --> [MySQL Database\n(SQL Storage)] : JDBC / SQL
+[Account & Follow Management Service] --> [MySQL Database\n(SQL Storage)] : JDBC / SQL
+[Q&A Community Service] --> [MySQL Database\n(SQL Storage)] : JDBC / SQL
+[Blog Sharing Service] --> [MySQL Database\n(SQL Storage)] : JDBC / SQL
+[Model Library & Invocation Service] --> [MySQL Database\n(SQL Storage)] : JDBC / SQL
+[Dataset Management Service] --> [MySQL Database\n(SQL Storage)] : JDBC / SQL
+[Recommendation Engine] --> [MySQL Database\n(SQL Storage)] : JDBC / SQL
+[Administrator Governance Service] --> [MySQL Database\n(SQL Storage)] : JDBC / SQL
+
+@enduml

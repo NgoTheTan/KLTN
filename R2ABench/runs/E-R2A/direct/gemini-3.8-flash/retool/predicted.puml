@@ -1,0 +1,91 @@
+@startuml
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+
+skinparam node {
+    BackgroundColor #F8F9FA
+    BorderColor #6C757D
+    FontColor #212529
+    FontStyle bold
+}
+
+skinparam package {
+    BackgroundColor #FFFFFF
+    BorderColor #ADB5BD
+}
+
+skinparam component {
+    BackgroundColor #E9ECEF
+    BorderColor #495057
+    FontColor #212529
+}
+
+skinparam database {
+    BackgroundColor #E8F4F8
+    BorderColor #17A2B8
+    FontColor #0C5460
+}
+
+skinparam actor {
+    BackgroundColor #FFE8D6
+    BorderColor #DDA15E
+}
+
+actor "System Users\n(Admin, Project Manager,\nLeader, Member)" as Users
+
+node "Client Environment\n[OS: Windows 10 64-bit | Browser: Google Chrome 81.0+]" as ClientNode {
+    package "Front-End Presentation Layer (Vue.js)" {
+        component "User & Auth UI\n(Login, Register, Profile, Role Mgmt)" as UI_User
+        component "Project Management UI\n(Projects, Members, Baselines)" as UI_Project
+        component "Requirements Management UI\n(Requirement Tree, Items, Tracing)" as UI_Req
+        component "Requirement Analysis UI\n(Itemize, Structure, Conflict, Association)" as UI_Analysis
+    }
+}
+
+node "Local Computer Environment" as LocalNode {
+    component "API Gateway\n[Flask / Web Interface]\n- Simultaneous Access Control\n- Authentication & Routing\n- Input Validation & Security" as APIGateway
+
+    package "Local Microservices (Flask)" {
+        component "User Management Service\n- User Registration & Auth\n- Password Reset & Modification\n- System Roles & Permissions" as UserService
+
+        component "Project Management Service\n- Project Lifecycle CRUD\n- Project Member & Role Mapping\n- Baseline Node Archiving" as ProjectService
+
+        component "Requirements Management Service\n- Requirement Item CRUD\n- Item Hierarchy Tree Engine\n- Word Document Upload Handler\n- Forward Tracing (Code, Test, Personnel)" as ReqService
+    }
+}
+
+node "Remote High-Performance Server\n[AWS EC2 t2.xlarge | OS: Amazon Linux 2]" as ServerNode {
+    package "Algorithm Execution Layer" {
+        component "Algorithm Service\n[Flask, PyTorch, Word2vec, NLP]\n- Document Itemization Processing\n- Requirement Syntactic Structuring\n- Common Requirement Identification\n- Requirement Conflict Detection\n- Association Relationship Analysis" as AlgoService
+    }
+}
+
+node "Data Storage Tier" as DBNode {
+    database "MongoDB Database\n[3-Copy Offsite Disaster Recovery]\n- Accounts, Credentials & System Roles\n- Projects, Member Relations & Project Roles\n- Requirement Items & Tree Hierarchies\n- Baseline Snapshots & Archived Requirements\n- Forward Tracing Links (Code/Tests/Personnel)\n- Analysis & Structuring Results\n- Persistent System Audit Logs" as MongoDB
+}
+
+Users --> UI_User
+Users --> UI_Project
+Users --> UI_Req
+Users --> UI_Analysis
+
+UI_User --> APIGateway : Secure Network (HTTP/HTTPS)
+UI_Project --> APIGateway : Secure Network (HTTP/HTTPS)
+UI_Req --> APIGateway : Secure Network (HTTP/HTTPS)
+UI_Analysis --> APIGateway : Secure Network (HTTP/HTTPS)
+
+APIGateway --> UserService : Internal Dispatch
+APIGateway --> ProjectService : Internal Dispatch
+APIGateway --> ReqService : Internal Dispatch
+
+ReqService --> AlgoService : Network Request\n(Analysis & Itemization Tasks)
+
+UserService --> MongoDB : CRUD Operations\n(User & Role Data)
+ProjectService --> MongoDB : CRUD Operations\n(Project & Baseline Data)
+ReqService --> MongoDB : CRUD Operations\n(Requirements & Trace Data)
+AlgoService --> MongoDB : Read Requirements / Persist Analysis Results
+
+@enduml

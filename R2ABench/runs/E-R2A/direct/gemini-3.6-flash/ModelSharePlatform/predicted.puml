@@ -1,0 +1,130 @@
+@startuml
+skinparam componentStyle uml2
+skinparam backgroundColor #FFFFFF
+skinparam packageBackgroundColor #F8F9FA
+skinparam packageBorderColor #6C757D
+skinparam componentBackgroundColor #E9ECEF
+skinparam componentBorderColor #495057
+skinparam databaseBackgroundColor #E2E8F0
+skinparam databaseBorderColor #343A40
+skinparam nodeBackgroundColor #EDF2F7
+skinparam nodeBorderColor #4A5568
+
+title Deep Learning Model Sharing Platform - System Architecture Diagram
+
+node "Client Tier (Modern Web Browsers)" {
+    package "Presentation Layer (Vue.js + TypeScript)" {
+        [User Interface Module\n(Minimalist Theme, i18n CN/EN)] as UI
+        component [Account & Auth UI] as AuthUI
+        component [Q&A Community UI] as QAUI
+        component [Blog Sharing UI] as BlogUI
+        component [Model Library & Purchase UI] as ModelUI
+        component [Online Invocation UI] as InvocationUI
+        component [Dataset Management UI] as DatasetUI
+        component [Social Follow UI] as FollowUI
+        component [Admin Governance UI] as AdminUI
+    }
+}
+
+node "Application Server Tier (Spring Boot Ecosystem)" {
+    package "API Gateway & Security Layer" {
+        [REST API Controller / Router] as Gateway
+        [Authentication & Authorization Guard] as SecurityGuard
+        [Input Validator & Injection Protection] as Validator
+    }
+
+    package "Business Logic Services" {
+        [Account & Profile Service] as AccountSvc
+        [Q&A Community Service] as QASvc
+        [Blog Management Service] as BlogSvc
+        [Model Management & Sales Service] as ModelSvc
+        [Dataset Management Service] as DatasetSvc
+        [Follow & Social Service] as FollowSvc
+        [Admin Governance Service] as AdminSvc
+    }
+
+    package "Specialized Compute Services" {
+        [Online Invocation Engine\n(Model Execution Module)] as InvocationEngine
+        [Intelligent Recommendation Engine\n(User History & Matching)] as RecEngine
+    }
+}
+
+node "Data & Persistence Tier" {
+    database "MySQL Database System" as Database {
+        folder "Relational Schema" {
+            [User & Auth Data (DR-001)] as DB_User
+            [Q&A Content Data (DR-002, DR-003)] as DB_QA
+            [Blog & Comment Data (DR-004, DR-005)] as DB_Blog
+            [Model Metadata & Purchase (DR-006)] as DB_Model
+            [Dataset Metadata (DR-007)] as DB_Dataset
+            [Follow Relationships (DR-008)] as DB_Follow
+            [Browsing History & Rec Data (DR-009)] as DB_Rec
+            [Admin Audit Logs (DR-010)] as DB_Admin
+        }
+    }
+
+    node "File & Artifact Storage System" as FileStorage {
+        [Model Binary Files & Dependencies] as ModelStore
+        [Dataset Files Repository] as DatasetStore
+    }
+}
+
+' Client Internal Wiring
+UI -- AuthUI
+UI -- QAUI
+UI -- BlogUI
+UI -- ModelUI
+UI -- InvocationUI
+UI -- DatasetUI
+UI -- FollowUI
+UI -- AdminUI
+
+' Client to Backend Interaction
+AuthUI --> Gateway : HTTPS / REST
+QAUI --> Gateway : HTTPS / REST
+BlogUI --> Gateway : HTTPS / REST
+ModelUI --> Gateway : HTTPS / REST
+InvocationUI --> Gateway : HTTPS / REST
+DatasetUI --> Gateway : HTTPS / REST
+FollowUI --> Gateway : HTTPS / REST
+AdminUI --> Gateway : HTTPS / REST
+
+' Gateway & Security Pipeline
+Gateway --> SecurityGuard
+SecurityGuard --> Validator
+
+' Service Layer Routing
+Validator --> AccountSvc
+Validator --> QASvc
+Validator --> BlogSvc
+Validator --> ModelSvc
+Validator --> InvocationEngine
+Validator --> RecEngine
+Validator --> DatasetSvc
+Validator --> FollowSvc
+Validator --> AdminSvc
+
+' Services to Database
+AccountSvc --> DB_User
+QASvc --> DB_QA
+BlogSvc --> DB_Blog
+ModelSvc --> DB_Model
+DatasetSvc --> DB_Dataset
+FollowSvc --> DB_Follow
+AdminSvc --> DB_Admin
+AdminSvc --> DB_User
+AdminSvc --> DB_QA
+AdminSvc --> DB_Blog
+AdminSvc --> DB_Model
+AdminSvc --> DB_Dataset
+RecEngine --> DB_Rec
+RecEngine --> DB_Model
+
+' Services to Storage & Computation
+ModelSvc --> ModelStore : Store / Retrieve Model Files
+DatasetSvc --> DatasetStore : Download / Upload Files
+InvocationEngine --> ModelStore : Fetch Model Binaries
+InvocationEngine --> DatasetStore : Read Execution Datasets
+InvocationEngine --> DB_Model : Update Run Log / Status
+
+@enduml

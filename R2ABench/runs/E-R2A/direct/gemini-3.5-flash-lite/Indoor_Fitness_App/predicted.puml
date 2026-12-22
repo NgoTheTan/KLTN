@@ -1,0 +1,59 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Amateur Exercise Enthusiast" as AmateurUser
+actor "Professional Exerciser" as ProUser
+actor "Administrator User" as AdminUser
+
+rectangle "Indoor Fitness Mobile/PC App" {
+    component "UI & Presentation Layer" as UIModule {
+        [App Main Interface]
+        [Exercise Interface]
+        [Professional Report Interface]
+        [History & Personal Interface]
+        [Casting Operation Interface]
+    }
+
+    component "Core Business & Evaluation Module" as CoreModule {
+        [Posture Evaluation Engine]
+        [Plan Recommendation & Management]
+        [Training Summary & Report Generator]
+        [User & Permission Management]
+    }
+
+    component "Device & Media Layer" as MediaModule {
+        [Camera Video Capture (>=30fps)]
+        [Android LAN Screen Casting]
+    }
+}
+
+rectangle "Server-Side Processing System" {
+    component "Backend Processing Services" as ServerModule {
+        [Plan Recommendation Service]
+        [Material Processing & Report Service]
+        [Data Access & SQL Security]
+    }
+}
+
+database "Data Storage" as Storage {
+    [Static & Dynamic Data Models]
+    [Standard Videos & Movements]
+    [User Profiles & History]
+}
+
+AmateurUser --> UIModule
+ProUser --> UIModule
+AdminUser --> UIModule
+
+UIModule --> CoreModule
+CoreModule --> MediaModule
+MediaModule --> [Android LAN Screen Casting] : "Same LAN Casting / Control"
+
+CoreModule --> ServerModule : "App-Server Interaction / REST / RPC"
+ServerModule --> Storage : "Secure SQL Data Access"
+
+[Camera Video Capture (>=30fps)] --> [Posture Evaluation Engine] : "Video Stream & Skeleton Extraction"
+[Posture Evaluation Engine] --> UIModule : "Real-time Posture Score & Stick Diagram"
+
+@enduml

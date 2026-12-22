@@ -1,0 +1,51 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+title hAFL2 System Architecture Diagram
+
+actor "Fuzzing Operator" as Operator
+
+package "hAFL2 Host Environment" {
+    component "Test Runner / CLI\n(Python 3, pytest)" as TestRunner
+    component "Linux Target Packaging\n(& initrd Builder)" as InitrdBuilder
+    component "hAFL2 Core Controller\n(kAFL-Fuzzer)" as CoreController
+}
+
+package "Linux Userspace Target Environment" {
+    component "initrd\n(Target Binary + Shared Libs)" as Initrd
+    component "Embedded Forkserver\n(Hypercalls to AFL I/O)" as Forkserver
+    component "Linux Target Binary" as LinuxTarget
+}
+
+package "Windows Hyper-V Fuzzing Environment" {
+    package "Child Partition VM" {
+        component "loader.exe" as Loader
+        component "packet_sender.exe" as PacketSender
+        component "Child Harness Driver" as ChildHarness
+    }
+    
+    package "Root Partition VM" {
+        component "Crash Monitor" as CrashMonitor
+        component "VMSwitch / netvsc path\n(vmswitch.sys)" as VMSwitch
+    }
+}
+
+Operator --> TestRunner : Invokes test suites (FR-001)
+Operator --> InitrdBuilder : Selects binary & runs build scripts (FR-002)
+
+InitrdBuilder --> Initrd : Packages binary & shared libs (FR-004, DR-001, DR-002)
+CoreController --> Initrd : Launches in kAFL workflow
+
+Initrd --> Forkserver : Executes within
+Forkserver --> LinuxTarget : Translates hypercalls to AFL I/O (FR-003)
+
+Operator --> Loader : Compiles & deploys via Visual Studio / bash scripts (C-002, C-003)
+Loader --> PacketSender : Loads and executes (FR-005)
+PacketSender --> ChildHarness : Triggers IOCTL packet sending (FR-005)
+ChildHarness --> VMSwitch : Transmits fuzzing payloads via VMBus/netvsc (FR-006, DR-006)
+
+VMSwitch --> CrashMonitor : Triggers on fault / crash
+CrashMonitor --> CoreController : Returns crash monitoring feedback (FR-007, DR-007)
+
+@enduml

@@ -1,0 +1,37 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Redis Application Client" as Client
+
+rectangle "IceFireDB Decentralized Database Infrastructure" {
+  
+  rectangle "IceFireDB-Redis-Proxy" as Proxy {
+    component "Proxy Middleware\n(Command Categories:\nString, Set, List, Hash,\nSorted Set, Stream, Control)" as ProxyEngine
+    component "Agent Sync\n(Instruction Synchronization)" as AgentSync
+  }
+
+  rectangle "IceFireDB-PubSub" as PubSubSystem {
+    component "Pub/Sub Engine\n(Redis Semantics)" as PubSubEngine
+    component "libp2p / IPFS Routing\n(Kademlia DHT)" as P2PRouting
+  }
+
+  rectangle "Internal Data Handling" as Internal {
+    component "SQLite Client Path\n(MySQL-Protocol-Style\nResult Parsing)" as SQLParser
+  }
+}
+
+database "Redis Storage\n(Standalone / Cluster)" as RedisStorage
+
+Client --> ProxyEngine : Redis Commands
+ProxyEngine <--> AgentSync : Synchronize Instructions
+AgentSync <--> ProxyEngine : Peer Agents Network
+ProxyEngine --> RedisStorage : Forward Writes / Read Data
+
+Client --> PubSubEngine : Publish / Subscribe
+PubSubEngine <--> P2PRouting : P2P Message Dissemination
+P2PRouting <--> P2PRouting : Peer Discovery & Routing\n(NAT / Private Networks)
+
+SQLParser ..> SQLParser : Internal Packet Parsing\n(Fields, Rows, Status)
+
+@enduml

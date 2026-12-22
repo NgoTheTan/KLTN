@@ -1,0 +1,27 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "End User" as user
+actor "Data Inspector / Operator" as inspector
+
+rectangle "External World" {
+    node "Genius API" as genius
+}
+
+rectangle "Dockerized Application Stack" {
+    node "Frontend Container\n(React)" as frontend
+    node "Backend Container\n(FastAPI)" as backend
+    node "Elasticsearch Container\n(Storage)" as elasticsearch
+    node "Kibana Container\n(Auxiliary UI)" as kibana
+}
+
+user --> frontend : Browser Access (COM-001, UI-001)
+inspector --> kibana : Browser Access / Data Inspection (UI-002)
+
+frontend --> backend : Song Lookup Requests (API-001)
+backend --> elasticsearch : Query / Store Song & Mood Data (API-002)
+backend --> genius : Search Missing Songs (API-003, COM-003)
+kibana --> elasticsearch : Inspect Stored Data (API-004)
+
+@enduml

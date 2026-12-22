@@ -1,0 +1,169 @@
+@startuml
+skinparam componentStyle uml2
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+skinparam roundcorner 8
+skinparam linetype ortho
+
+skinparam package {
+    BackgroundColor #F8F9FA
+    BorderColor #6C757D
+    FontName Helvetica
+    FontSize 12
+}
+
+skinparam node {
+    BackgroundColor #EDF2F7
+    BorderColor #4A5568
+}
+
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor #2B6CB0
+    FontSize 11
+    ArrowColor #2D3748
+}
+
+skinparam database {
+    BackgroundColor #FEFCBF
+    BorderColor #B7791F
+}
+
+skinparam cloud {
+    BackgroundColor #EBF8FF
+    BorderColor #3182CE
+}
+
+header DeepCode System Architecture Diagram
+footer Based on Software Requirements Specification
+
+actor "Users\n(Visitor, Registered User, Admin)" as User
+
+cloud "Network & Edge Infrastructure" {
+    [DNS Service] as DNS
+    [Content Delivery Network (CDN)] as CDN
+    node "Reverse Proxy & Ingress" {
+        [Nginx Reverse Proxy\n(HTTPS Termination, Static Routing)] as Nginx
+    }
+}
+
+package "Client Layer (Front-End SPA)" {
+    component "Vue 3 Single Page Application\n(TypeScript, Vuex, Vue-Router, Ant Design Vue)" as VueApp {
+        [Auth & Profile Views] as ClientAuth
+        [Problem & Solution Views\n(CodeMirror, wangEditor)] as ClientProblem
+        [Forum Views\n(Discussions, Comments)] as ClientForum
+        [AI Assistant Widget\n(Recommendations, Analysis)] as ClientAI
+        [Admin Console View] as ClientAdmin
+    }
+}
+
+node "Application Server (Spring Boot 3.1.2 / JDK 21-LTS)" {
+    package "Presentation & Security Layer" {
+        [Security & JWT / OAuth 2.0 Filter] as SecurityFilter
+        [Input Validator & Interceptor] as Interceptor
+        [Swagger API Documentation] as Swagger
+        [REST API Controllers] as RestControllers
+    }
+
+    package "Business Service Layer" {
+        [User & Permission Service] as UserService
+        [Problem & Review Service] as ProblemService
+        [Solution Service] as SolutionService
+        [Forum Interaction Service] as ForumService
+        [Submission Dispatcher Service] as SubmissionService
+        [AI Integration Service\n(LangChain4j)] as AIService
+    }
+
+    package "Data Access Layer" {
+        [MyBatis-Plus ORM] as MyBatis
+        [Object Storage Client] as MinioClient
+        [Cache Manager (Jedis/Lettuce)] as RedisClient
+    }
+}
+
+package "Judging Subsystem (Independent Host / Isolation)" {
+    node "JudgeHost Worker Node" {
+        [JudgeHost Controller\n(HTTP API, Task Queue & Thread Pool)] as JudgeHost
+        
+        node "Docker Execution Sandbox" {
+            [JudgeCore Engine\n(seccomp System Call Filters,\nResource Limits: CPU/Mem/Time)] as JudgeCore
+        }
+    }
+}
+
+package "Storage & Persistence Tier" {
+    database "MySQL 5.7 (Relational DB)\n- Users, Questions, TestCases\n- Solutions, Records, Discussions\n- Tags, Likes, Comments" as MySQL
+    database "Redis 7.4.6 (In-Memory Cache)\n- Session Tokens, Hot Problems\n- Rate Limits & @AI Cooldowns" as Redis
+    database "MinIO Object Storage\n- Problem Test Case Files (In/Out)\n- User Avatars & Rich-Text Images" as MinIO
+}
+
+cloud "External Third-Party Services" {
+    [Large Language Model (LLM) Service] as LLMService
+    [SMTP Mail Server] as SMTPServer
+}
+
+package "Operations, Observability & CI/CD" {
+    [GitLab CI/CD & Private Registry] as CICD
+    [Kubernetes Cluster Engine] as K8s
+    [Prometheus & Grafana (Monitoring)] as Monitor
+    [Alerting Service (DingTalk / PagerDuty)] as Alert
+}
+
+' External routing
+User --> DNS : Resolve Domain
+User --> CDN : Request Static Assets (JS/CSS/Images)
+User --> Nginx : HTTPS Requests
+CDN ..> Nginx : Cache Miss Origin Fetch
+
+' Edge to Client & Server
+Nginx --> VueApp : Deliver Static App
+Nginx --> SecurityFilter : RESTful API Calls (HTTPS)
+
+' Security to API
+SecurityFilter --> Interceptor
+Interceptor --> RestControllers
+Swagger .up.> RestControllers : API Schema
+
+' Controllers to Business Services
+RestControllers --> UserService
+RestControllers --> ProblemService
+RestControllers --> SolutionService
+RestControllers --> ForumService
+RestControllers --> SubmissionService
+RestControllers --> AIService
+
+' Business to Integrations
+AIService --> LLMService : Prompt & Analysis Requests (LangChain4j)
+UserService --> SMTPServer : Email Verification / Notifications
+SubmissionService --> JudgeHost : HTTP Dispatch Judging Task
+
+' Judging Subsystem internals
+JudgeHost --> JudgeCore : Spawns Process & Sandbox Limits
+JudgeHost --> MinIO : Fetch Test Case Inputs/Outputs
+
+' Business to Data Access
+UserService --> MyBatis
+ProblemService --> MyBatis
+SolutionService --> MyBatis
+ForumService --> MyBatis
+SubmissionService --> MyBatis
+AIService --> MyBatis
+
+UserService --> RedisClient
+ForumService --> RedisClient
+AIService --> RedisClient
+ProblemService --> MinioClient
+
+' Data Access to Storage
+MyBatis --> MySQL : JDBC / Transactional SQL
+RedisClient --> Redis : Cache Operations
+MinioClient --> MinIO : S3 API (Images/Attachments)
+
+' Observability & Ops
+Monitor ..> RestControllers : Scrape Metrics
+Monitor ..> MySQL : Query Latency Metrics
+Monitor ..> JudgeHost : Queue & Host Metrics
+Monitor --> Alert : Threshold Alert (>80% CPU, >1% Errors)
+CICD --> K8s : Automated Deployment & Rollback
+
+@enduml

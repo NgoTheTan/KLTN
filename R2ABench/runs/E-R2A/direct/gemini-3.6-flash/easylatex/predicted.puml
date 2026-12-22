@@ -1,0 +1,116 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam packageStyle frame
+skinparam shadowing false
+
+title EasyLaTeX - System Architecture Diagram
+
+actor "User / Collaborator" as User
+
+package "Client Layer" {
+    [Web Browser Frontend] as Frontend
+    note right of Frontend
+        - Supported Browsers: Chrome, Firefox, Safari, Edge
+        - Drag-and-Drop File Upload (FR-011)
+        - Real-Time LaTeX Editor & Preview (FR-012, FR-013)
+        - Version Tree & Branch Navigation (FR-010)
+        - Workspace & Collaboration UI (FR-008, FR-009)
+    end note
+}
+
+package "API Gateway & Web Server" {
+    [Nginx / Apache Web Server] as Gateway
+    note right of Gateway
+        - C-009: Web Server Layer
+        - SSL/TLS Encrypted Transmission (NFR-008)
+        - WebSocket & REST API Routing
+        - Web Security Defenses (SQLi, XSS, CSRF) (NFR-010)
+    end note
+}
+
+package "Backend Application Services" {
+    [User & Authentication Service] as AuthService
+    [Project & Collaboration Service] as ProjectService
+    [Version Control Service] as VersionService
+    [File Management Service] as FileService
+
+    note top of AuthService
+        FR-005: Registration
+        FR-006: Authentication
+        FR-007: Password Recovery
+        NFR-008: Credential Encryption
+    end note
+
+    note top of ProjectService
+        FR-008: Project Management
+        FR-009: Group Collaboration
+        NFR-009: Permission Control
+    end note
+
+    note top of VersionService
+        FR-010: Version Tree, Branches,
+        Restoration & Version Comments
+    end note
+}
+
+package "AI & Core Processing Engine" {
+    [AI Recognition Module] as AIRecognition
+    [LaTeX Rendering & Export Engine] as RenderEngine
+
+    note right of AIRecognition
+        - Python Deep Learning & OCR Models (C-010)
+        - FR-001: Handwritten Input
+        - FR-002: Image Parser (PNG, JPG, BMP)
+        - FR-003: CSV / Excel (.xlsx) Parser
+        - FR-004: PDF Formula/Table Parser
+        - NFR-001: Accuracy >= 88%
+    end note
+
+    note right of RenderEngine
+        - LaTeX Engine: TeX Live / MiKTeX (C-010)
+        - FR-013: Real-Time Preview (< 2s latency) (NFR-002)
+        - FR-014: Export Engine (PDF, Source, PNG, JPEG)
+    end note
+}
+
+package "Data & Storage Layer" {
+    database "Relational Database\n(MySQL 8.0 / PostgreSQL 12)" as RDBMS
+    database "File & Object Storage" as Storage
+
+    note bottom of RDBMS
+        - DR-001: User Accounts & Roles
+        - DR-002: Groups, Memberships & Permissions
+        - DR-003: Projects, Version Trees & Comments
+        - DR-006: Encrypted Credentials & Auth Data
+    end note
+
+    note bottom of Storage
+        - DR-004: Uploaded Images, PDFs, CSV, Excel
+        - DR-005: Rendered Previews & Export Artifacts
+    end note
+}
+
+User --> Frontend : HTTPS / WebSockets (C-001)
+
+Frontend --> Gateway : HTTP/REST & WebSocket Traffic
+
+Gateway --> AuthService : User Auth & Account API
+Gateway --> ProjectService : Workspace & Group API
+Gateway --> VersionService : Version Control API
+Gateway --> FileService : Upload / Download API
+
+FileService --> AIRecognition : Raw File Input Data
+FileService --> Storage : Persist Input Files (DR-004)
+
+AIRecognition --> RenderEngine : Recognized LaTeX Code
+Frontend --> RenderEngine : Real-Time Live Edit Code (WebSocket)
+
+AuthService --> RDBMS : Read/Write User Data
+ProjectService --> RDBMS : Read/Write Projects & Groups
+VersionService --> RDBMS : Read/Write Version Trees & Comments
+FileService --> RDBMS : Read/Write File Metadata
+
+RenderEngine --> Storage : Persist Export Artifacts (DR-005)
+
+@enduml

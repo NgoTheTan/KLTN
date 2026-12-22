@@ -1,0 +1,79 @@
+@startuml
+top to bottom direction
+skinparam packageStyle rectangle
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam Monochrome false
+
+actor "Visitor / Registered User" as User
+actor "Administrator" as Admin
+
+package "Client Environment (Browser / Desktop OS)" {
+    component "Front-End Application\n(Vue.js / jQuery / HTML5 / CSS)" as Frontend {
+        portin "HTTP/HTTPS" as FE_Port
+        [Home & Artwork Search Interface] as UI_Home
+        [User Profile & Favorites Interface] as UI_Profile
+        [Artwork Upload & Edit Interface] as UI_Upload
+        [Admin Governance Interface] as UI_Admin
+        [Notification Interface] as UI_Notif
+    }
+}
+
+package "Server Infrastructure (Docker Environment on Ubuntu 22.04)" {
+
+    package "Web Server & Gateway" {
+        [HTTP / CORS & Firewall / Encryption Gateway] as Gateway
+    }
+
+    package "Back-End Module (Django / Python Platform)" {
+        [User & Relationship Service] as UserService
+        [Artwork & Content Query Service] as ArtworkService
+        [Review & Governance Service] as ReviewService
+        [Favorite Management Service] as FavoriteService
+        [Comment & Reply Service] as CommentService
+        [Notification Service] as NotificationService
+    }
+
+    package "Algorithm Support Module (PyTorch / TensorFlow)" {
+        [Recommendation Engine] as RecEngine
+        component "Recommendation Strategies" {
+            [Popularity Ranking Model] as PopRec
+            [Personalized Recommendation Model] as PersonalRec
+        }
+    }
+
+    package "Data Persistence & Backup" {
+        database "SQLite Database\n(User Data, Prompts, Meta, Logs)" as SQLiteDB
+        storage "File Storage & Offsite DR Backup\n(AI Artworks, Avatars)" as MediaStorage
+    }
+}
+
+User --> FE_Port : Access Web App
+Admin --> FE_Port : Manage Platform
+
+FE_Port --> Gateway : HTTPS Requests / Auth Tokens
+
+Gateway --> UserService : User Auth, Profile & Follows
+Gateway --> ArtworkService : Artwork Query, Upload & Edit
+Gateway --> ReviewService : Artwork Review & Governance
+Gateway --> FavoriteService : Public/Private Favorites
+Gateway --> CommentService : Comments & Replies
+Gateway --> NotificationService : Notifications & Unread Counts
+
+ArtworkService --> RecEngine : User Signals & History
+RecEngine --> PopRec : Sort Popularity
+RecEngine --> PersonalRec : Generate Personalized List
+RecEngine ..> ArtworkService : Recommendation Results
+
+CommentService --> NotificationService : Trigger Comment Event
+ReviewService --> NotificationService : Trigger Review Status Event
+
+UserService --> SQLiteDB : User Accounts & Follows
+ArtworkService --> SQLiteDB : Metadata, Prompts, Tags
+ArtworkService --> MediaStorage : Image Artifacts
+ReviewService --> SQLiteDB : Review Records & Status
+FavoriteService --> SQLiteDB : Favorites & Categories
+CommentService --> SQLiteDB : Comments & Parent Replies
+NotificationService --> SQLiteDB : Message Records
+
+@enduml

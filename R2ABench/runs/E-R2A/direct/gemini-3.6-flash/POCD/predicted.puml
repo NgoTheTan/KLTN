@@ -1,0 +1,160 @@
+@startuml
+skinparam componentStyle uml2
+skinparam packageStyle frame
+skinparam shadowing false
+skinparam monochrome false
+
+title POCD (Persistent Object Consistency Detection) System Architecture Diagram
+
+package "User Interface Layer (Front-End Separated)" {
+    [Web User Interface] as UI
+    component "Authentication & User Management UI" as UI_Auth
+    component "File Management UI" as UI_File
+    component "Detection Config & Exception UI" as UI_Config
+    component "Detection Results & History UI" as UI_Result
+    component "Repair Suggestion & Execution UI" as UI_Repair
+    component "Help Center & Case UI" as UI_Help
+    
+    UI *- UI_Auth
+    UI *- UI_File
+    UI *- UI_Config
+    UI *- UI_Result
+    UI *- UI_Repair
+    UI *- UI_Help
+}
+
+interface "REST / Open API (SSL Encrypted)" as OpenAPI
+
+package "Business Logic Layer (Back-End Application Services)" {
+
+    package "Account & Security Services" {
+        [Authentication & Authorization Module] as AuthMod
+        [Role-Based Access Control (RBAC)] as RBACMod
+        [Operation Audit Logger] as AuditMod
+    }
+
+    package "File & Help Management Services" {
+        [File Service Engine] as FileServ
+        [Help & Case Download Manager] as HelpServ
+    }
+
+    package "Parsing & Data Exchange Engine" {
+        [StarUML MDJ Class Diagram Parser] as MDJParser
+        [MySQL Design & Script Parser] as MySQLParser
+        [Jackson JSON Converter] as JSONConverter
+    }
+
+    package "Matching & Core Inconsistency Detection Engine" {
+        [Bipartite Graph Matching Engine] as Matcher
+        [Intra-Class / Field Detector] as FieldDetector
+        [Type & Attribute Mismatch Detector] as TypeDetector
+        [Class / Table Structure Detector] as ClassTableDetector
+        [Relationship Multiplicity & Type Detector] as RelDetector
+        [Detection Rule & Exception Config Manager] as RulesManager
+    }
+
+    package "Repair & Execution Engine" {
+        [Class Diagram Repair Service] as CDRepairServ
+        [Database Repair Service] as DBRepairServ
+        [Repair Order Topology Planner] as RepairPlanner
+    }
+
+    package "Report & Analytics Services" {
+        [Detection Report Exporter] as ReportExporter
+        [Historical Detection Record Manager] as HistoryManager
+    }
+}
+
+package "Data Access Layer (DAL)" {
+    [Data Access Objects (DAO)] as DAO
+    [Repository Services] as Repo
+}
+
+package "Storage & External Systems Layer" {
+    database "POCD System Database" as SystemDB {
+        folder "User & Account Data"
+        folder "Detection Configurations & Exceptions"
+        folder "Historical Records & Modifications"
+        folder "Audit Logs"
+    }
+
+    storage "File Storage Repository" as FileRepo {
+        folder "Uploaded MDJ Files"
+        folder "MySQL Scripts / Schemas"
+        folder "Exported Reports & Cases"
+    }
+
+    package "External / Target Database Infrastructure" {
+        [JDBC Database Connector] as JDBCConnector
+        database "Target MySQL Database" as TargetMySQL
+    }
+}
+
+' Interface Connections
+UI --> OpenAPI : HTTPS / SSL (DR-007, C-008)
+
+OpenAPI --> AuthMod
+OpenAPI --> FileServ
+OpenAPI --> RulesManager
+OpenAPI --> Matcher
+OpenAPI --> FieldDetector
+OpenAPI --> CDRepairServ
+OpenAPI --> DBRepairServ
+OpenAPI --> ReportExporter
+OpenAPI --> HistoryManager
+OpenAPI --> HelpServ
+
+' Security & Auditing
+AuthMod --> RBACMod
+AuthMod --> AuditMod
+
+' File Ingestion & Parsing Workflow
+FileServ --> MDJParser : Raw MDJ File
+FileServ --> MySQLParser : SQL Script / Design
+MDJParser --> JSONConverter : Java Model Objects
+MySQLParser --> JSONConverter : Extracted Metadata
+JSONConverter --> Matcher : Standard JSON Payload
+
+' Core Logic & Detection Workflow
+Matcher --> FieldDetector : Matched Entities
+Matcher --> TypeDetector
+Matcher --> ClassTableDetector
+Matcher --> RelDetector
+
+RulesManager --> FieldDetector : Rules & Exceptions
+RulesManager --> TypeDetector
+RulesManager --> ClassTableDetector
+RulesManager --> RelDetector
+
+FieldDetector --> ReportExporter : Inconsistencies
+TypeDetector --> ReportExporter
+ClassTableDetector --> ReportExporter
+RelDetector --> ReportExporter
+
+FieldDetector --> HistoryManager
+TypeDetector --> HistoryManager
+ClassTableDetector --> HistoryManager
+RelDetector --> HistoryManager
+
+' Repair Workflow
+ReportExporter --> RepairPlanner : Inconsistency Items
+RepairPlanner --> CDRepairServ : Class Diagram Actions
+RepairPlanner --> DBRepairServ : Database Actions
+
+' Data Access Layer Connections
+AuthMod --> DAO
+FileServ --> Repo
+RulesManager --> DAO
+HistoryManager --> DAO
+AuditMod --> DAO
+HelpServ --> Repo
+
+DAO --> SystemDB
+Repo --> FileRepo
+
+' External Systems Interactions
+MySQLParser --> JDBCConnector : Direct DB Schema Extraction
+DBRepairServ --> JDBCConnector : Auto-Repair Execution
+JDBCConnector --> TargetMySQL : JDBC Connection Protocol
+
+@enduml

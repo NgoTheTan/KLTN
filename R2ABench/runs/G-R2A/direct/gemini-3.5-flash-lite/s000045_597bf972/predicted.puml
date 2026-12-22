@@ -1,0 +1,66 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+package "Host Application" {
+    [Application Integrator]
+}
+
+package "QAPM SDK" {
+    package "Threading & Scheduling" {
+        [HandlerThread Manager]
+        [Background Work Handler]
+        [Main-Thread Handler]
+    }
+
+    package "Upload & Storage Processing" {
+        [Network Gate]
+        [Storage Manager]
+        [Upload Processor]
+        [Data Sender]
+    }
+
+    package "Apache HttpClient Instrumentation" {
+        [Response Handler Wrapper]
+        [HTTP Entity Wrapper]
+        [Counting Input Stream]
+    }
+}
+
+package "Android Platform" {
+    [Looper / Handler]
+    [Android Context]
+    [Network Connectivity]
+    [Local Upload Directory]
+}
+
+package "Apache HttpClient" {
+    [HttpResponse]
+    [ResponseHandler]
+    [HttpEntity]
+}
+
+' Relationships & Dependencies
+[Application Integrator] --> [Background Work Handler] : Submits tasks
+[Application Integrator] --> [Response Handler Wrapper] : Uses HTTP client
+[Application Integrator] --> [HTTP Entity Wrapper] : Uses HTTP entities
+
+[HandlerThread Manager] --> [Looper / Handler] : Creates HandlerThread
+[Background Work Handler] --> [Looper / Handler] : Bound to background looper
+[Main-Thread Handler] --> [Looper / Handler] : Associated with main looper
+
+[Upload Processor] --> [Network Gate] : Checks connectivity
+[Network Gate] --> [Network Connectivity] : Queries state
+[Upload Processor] --> [Storage Manager] : Forced send pop
+[Upload Processor] --> [Local Upload Directory] : Scans & enumerates files
+[Upload Processor] --> [Android Context] : Derives cParam
+[Upload Processor] --> [Data Sender] : Submits (bParam, cParam)
+
+[Response Handler Wrapper] --> [ResponseHandler] : Delegates to wrapped handler
+[Response Handler Wrapper] --> [HttpResponse] : Inspects transaction state
+
+[HTTP Entity Wrapper] --> [HttpEntity] : Wraps underlying entity
+[HTTP Entity Wrapper] --> [Counting Input Stream] : Returns getContent() stream
+[HTTP Entity Wrapper] --> [HttpEntity] : Delegates writeTo(OutputStream)
+
+@enduml

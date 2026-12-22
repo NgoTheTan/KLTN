@@ -1,0 +1,197 @@
+@startuml
+skinparam handwritten false
+skinparam monochrome false
+skinparam packageStyle rectangle
+skinparam componentStyle uml2
+skinparam shadowing true
+skinparam linetype ortho
+
+title DeepCode - System Architecture Diagram
+
+' Layer Colors & Styles
+skinparam rectangle {
+    BackgroundColor<<ClientLayer>> #E3F2FD
+    BorderColor<<ClientLayer>> #1565C0
+    BackgroundColor<<EdgeLayer>> #FFF3E0
+    BorderColor<<EdgeLayer>> #EF6C00
+    BackgroundColor<<AppLayer>> #E8F5E9
+    BorderColor<<AppLayer>> #2E7D32
+    BackgroundColor<<JudgeLayer>> #FFEBEE
+    BorderColor<<JudgeLayer>> #C62828
+    BackgroundColor<<DataLayer>> #EDE7F6
+    BorderColor<<DataLayer>> #512DA8
+    BackgroundColor<<ExtLayer>> #FFF8E1
+    BorderColor<<ExtLayer>> #F9A825
+    BackgroundColor<<OpsLayer>> #ECEFF1
+    BorderColor<<OpsLayer>> #37474F
+}
+
+' ==========================================
+' CLIENT LAYER
+' ==========================================
+package "Client Layer" <<ClientLayer>> {
+    component "Vue 3 Web Application" as VueApp {
+        [UI Components (Ant Design Vue)]
+        [Code Editor (CodeMirror)]
+        [Rich Text Editor (wangEditor)]
+        [Charts (ECharts)]
+        [State & Router (Vuex / Router)]
+        [API Client (Axios)]
+    }
+}
+
+' ==========================================
+' EDGE & DELIVERY LAYER
+' ==========================================
+package "Edge & Delivery Layer" <<EdgeLayer>> {
+    node "DNS Service" as DNS
+    node "CDN Server" as CDN
+    component "Nginx Reverse Proxy" as Nginx {
+        [HTTPS Termination]
+        [SSL/TLS Encryption]
+        [Static Resource Proxy]
+        [Request Routing]
+    }
+    node "Firewall" as Firewall
+}
+
+' ==========================================
+' APPLICATION LAYER (SPRING BOOT BACKEND)
+' ==========================================
+package "Application Layer (Spring Boot 3.1.2 / JDK 21)" <<AppLayer>> {
+    
+    package "Security & Entry Gateways" {
+        [JWT / OAuth 2.0 Auth Filter] as AuthFilter
+        [Spring Interceptors & Validators] as Interceptor
+        [Swagger API Documentation] as Swagger
+    }
+    
+    package "Business Modules" {
+        [User Management Module] as UserModule
+        [Problem Bank & Review Module] as ProblemModule
+        [Solution Module] as SolutionModule
+        [Forum / Discussion Module] as ForumModule
+        [AI Assistance Module (LangChain4j)] as AIModule
+        [Judging Dispatcher Service] as JudgeDispatcher
+    }
+}
+
+' ==========================================
+' JUDGING SUBSYSTEM
+' ==========================================
+package "Judging Subsystem (Judge Service)" <<JudgeLayer>> {
+    component "JudgeHost Subsystem" as JudgeHost {
+        [Task Queue & Scheduler] as TaskQueue
+        [HTTP API Interface] as JudgeAPI
+    }
+    
+    component "JudgeCore Subsystem" as JudgeCore {
+        [Docker Sandbox Isolation] as DockerSandbox
+        [Seccomp System Call Filter] as Seccomp
+        [Resource Limit Controller (CPU/RAM)] as ResLimit
+    }
+}
+
+' ==========================================
+' DATA & STORAGE LAYER
+' ==========================================
+package "Data & Storage Layer" <<DataLayer>> {
+    database "MySQL 5.7.44 (Relational DB)" as MySQL {
+        [Users & Follows]
+        [Questions & Tags]
+        [Solutions & Comments]
+        [Discussions & Likes]
+        [Submission Records]
+        [AI Analysis Cache]
+    }
+    
+    database "Redis 7.4.6 (Cache & In-Memory Store)" as Redis {
+        [Session & JWT Tokens]
+        [High-Frequency Data Cache]
+        [AI Rate Limit & Cooldown Controls]
+    }
+    
+    database "MinIO (Object Storage)" as MinIO {
+        [Problem Test Cases (In/Out Files)]
+        [User Avatars & Forum Images]
+        [Uploaded Static Attachments]
+    }
+}
+
+' ==========================================
+' EXTERNAL SERVICES
+' ==========================================
+package "External Services" <<ExtLayer>> {
+    cloud "LLM Service\n(External Large Language Model)" as LLM
+    node "SMTP Server\n(Email Service)" as SMTP
+}
+
+' ==========================================
+' OBSERVABILITY & DEPLOYMENT
+' ==========================================
+package "Observability & Infrastructure Operations" <<OpsLayer>> {
+    [Prometheus Metrics Collector] as Prometheus
+    [Grafana Dashboards] as Grafana
+    [Alert System (PagerDuty / DingTalk)] as Alerting
+    [GitLab CI/CD Pipeline] as CICD
+    [Kubernetes Cluster Deployment] as K8s
+}
+
+' ==========================================
+' RELATIONSHIPS & DATA FLOWS
+' ==========================================
+
+' Edge & Delivery Routing
+VueApp ..> DNS : 1. Resolve Domain
+VueApp --> CDN : 2. Fetch Static Assets (JS/CSS/Images)
+VueApp --> Firewall : 3. API Requests (HTTPS)
+Firewall --> Nginx : Pass Allowed Traffic
+Nginx --> AuthFilter : Reverse Proxy RESTful API
+
+' Entry & Auth
+AuthFilter --> Interceptor : Forward Authenticated Requests
+Interceptor --> UserModule
+Interceptor --> ProblemModule
+Interceptor --> SolutionModule
+Interceptor --> ForumModule
+Interceptor --> AIModule
+Interceptor --> JudgeDispatcher
+
+' Core Business Data Access
+UserModule --> MySQL : Query / Update Users
+UserModule --> Redis : Store Auth Sessions
+UserModule --> SMTP : Send Emails
+
+ProblemModule --> MySQL : Problem Metadata / Review State
+ProblemModule --> MinIO : Upload / Download Test Cases
+ProblemModule --> Redis : Cache Hot Problems
+
+SolutionModule --> MySQL : Solutions, Comments & Likes
+SolutionModule --> Redis : Cache Solution Details
+
+ForumModule --> MySQL : Posts, Comments & Likes
+ForumModule --> Redis : Manage Forum Cache & Rate Limits
+
+' AI Operations
+AIModule --> LLM : API Calls via LangChain4j
+AIModule --> MySQL : Save / Retrieve Historical Analysis
+AIModule --> Redis : Check @AI 10-Min Cooldown Limit
+
+' Judging Workflow
+JudgeDispatcher --> JudgeAPI : HTTP Code Submit Request
+JudgeAPI --> TaskQueue : Enqueue Judging Tasks
+TaskQueue --> MinIO : Fetch Problem Test Case Files
+TaskQueue --> DockerSandbox : Dispatch Task Execution
+DockerSandbox --> Seccomp : Filter Prohibited Calls
+DockerSandbox --> ResLimit : Enforce Memory & CPU Bounds
+JudgeAPI --> JudgeDispatcher : HTTP Async / Sync Results
+
+' Observability & Deployment Connections
+Prometheus --> Nginx : Scrape Metrics
+Prometheus --> "Application Layer (Spring Boot 3.1.2 / JDK 21)" : Collect JVM/App Metrics
+Prometheus --> MySQL : Monitor Latency & Connections
+Grafana --> Prometheus : Query Dashboard Data
+Prometheus --> Alerting : Trigger Alerts (>80% CPU/RAM, >1% Error Rate)
+CICD --> K8s : Build & Deploy Docker Containers
+
+@enduml

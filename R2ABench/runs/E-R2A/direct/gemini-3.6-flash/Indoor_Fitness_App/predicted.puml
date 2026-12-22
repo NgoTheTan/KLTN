@@ -1,0 +1,94 @@
+@startuml
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Indoor Fitness App - System Architecture Diagram
+
+actor "App User\n(Amateur / Professional / Admin)" as User
+actor "Target Android Device\n(Same LAN)" as TargetDevice
+
+node "Mobile App Client (Android 8.0+ / iOS 11.0+)" as MobileApp {
+    package "User Interface (UI Layer)" {
+        [App Main Interface\n(Today Plan Preview & Full Plan)] as UI_Main
+        [Exercise Interface\n(User/Standard Video, Stick Diagram, Score, Timer)] as UI_Exercise
+        [Professional Report Interface\n(Statistical Charts)] as UI_Report
+        [Exercise History Interface\n(Calendar & Monthly Overview)] as UI_History
+        [Personal Interface\n(Profile, Preferences, History Records)] as UI_Profile
+        [Casting Operation Interface\n(Device Search & Connection)] as UI_Casting
+    }
+
+    package "Client Engine & Core Processing" {
+        [Camera Capture Interface\n(>= 30 fps Video Capture)] as Mod_Camera
+        [Real-time Pose Estimation Engine\n(>= 20 fps, Skeleton Extraction)] as Mod_Pose
+        [Posture Evaluation Engine\n(Similarity Scoring & Error Tolerance)] as Mod_Eval
+        [LAN Device Discovery & Screen Casting\n(Video < 100ms, Cmd < 50ms)] as Mod_Casting
+        [Client Security Module\n(Clipboard/Screenshot/Memory Protection)] as Mod_ClientSec
+    }
+}
+
+node "Backend Server Infrastructure (Pentium 4 / 256MB+ RAM)" as BackendServer {
+    package "API Gate & Security Layer" {
+        [User Authentication & Authorization\n(Admin vs Ordinary User)] as Mod_Auth
+        [SQL Security & Input Sanitizer\n(SQL Injection Protection)] as Mod_SQLSec
+        [Inter-Module Data Exchange Interface] as Mod_Exchange
+    }
+
+    package "Core Server Services" {
+        [Intelligent Recommendation Service\n(Plan Adjuster, < 1s Latency)] as Mod_Recommender
+        [Poster & Report Generation Engine\n(Material Processing, < 3s Latency)] as Mod_ReportGen
+        [User Profile & Plan Management Service] as Mod_PlanService
+    }
+}
+
+database "Data Storage Layer" as DataLayer {
+    folder "Data Objects" {
+        [Standard Videos & Movement Library] as DB_Standard
+        [User Health Profile & Preferences] as DB_UserProfile
+        [Training Plans & Completion Data] as DB_Plans
+        [Exercise History & Evaluation Data] as DB_History
+        [Report & Poster Materials] as DB_Materials
+    }
+}
+
+' User Interaction Flows
+User --> UI_Main : Open / View Plan
+User --> UI_Exercise : Start Fitness Evaluation
+User --> UI_Report : View Professional Report
+User --> UI_History : View History Calendar
+User --> UI_Profile : Maintain Profile / Preferences
+User --> UI_Casting : Connect & Start Casting
+
+' Mobile Client Internal Workflow
+UI_Exercise --> Mod_Camera : Trigger Camera Capture
+Mod_Camera --> Mod_Pose : Video Input Stream (>=30 fps)
+Mod_Pose --> Mod_Eval : Skeleton Extraction Data
+Mod_Eval --> UI_Exercise : Display Posture Stick Diagram & Score
+UI_Casting --> Mod_Casting : Search & Initiate Connection
+
+' Screen Casting Connection (Same LAN)
+Mod_Casting ..> TargetDevice : Wi-Fi Stream (<100ms) & Control Cmds (<50ms)
+
+' Client to Server Interactions
+UI_Main --> Mod_Exchange : Read Today / Full Plan
+UI_Profile --> Mod_Exchange : Update User Info & Preferences
+Mod_Eval --> Mod_Exchange : Submit Evaluation Results
+UI_Report --> Mod_Exchange : Request Poster/Report Generation
+
+' Backend Internal Workflow
+Mod_Exchange --> Mod_Auth : Validate User Identity & Permissions
+Mod_Auth --> Mod_SQLSec : Filter Input & Bind Variables
+Mod_Exchange --> Mod_Recommender : Trigger Plan Recommendation / Adjustment
+Mod_Exchange --> Mod_ReportGen : Process Materials & Charts
+Mod_Exchange --> Mod_PlanService : Manage Plan & History State
+
+' Server to Data Layer Connections
+Mod_SQLSec --> DB_Standard : Fetch Standard Movement Vectors
+Mod_SQLSec --> DB_UserProfile : Access Health Profile & Preferences
+Mod_SQLSec --> DB_Plans : Read/Write Training & Rest Plans
+Mod_SQLSec --> DB_History : Store Exercise Logs & Completion Rates
+Mod_SQLSec --> DB_Materials : Store Poster/Report Output Materials
+
+@enduml

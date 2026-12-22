@@ -1,0 +1,92 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam backgroundColor white
+skinparam packageStyle frame
+skinparam shadowing false
+
+package "Visual Front-End System Layer" {
+    [Main Interface] as MainUI
+    [Configuration Interface] as ConfigUI
+    [Training Interface (Real-Time Feedback)] as TrainUI
+    [Inference Interface] as InferUI
+    [Guidance & Help System] as HelpUI
+}
+
+package "System Back-End Services Layer" {
+    [Back-End Service Interface] as BackendAPI
+    [Model Management Service] as ModelMgmt
+    [Training Engine Service] as TrainService
+    [Inference Task Controller] as InferService
+    [Fault & Resource Monitor] as MonitorService
+    [DB Backup & Recovery Manager] as BackupService
+}
+
+package "MyTorch / NNE Framework Engine" {
+    [NNE Core API] as FrameworkAPI
+    [Data Loader & Preprocessor] as DataLoader
+    [Classic Models Library\n(ResNet, VGG, Transformer)] as ClassicModels
+    [Weight Initializer\n(He, Lecun, Xavier)] as WeightInit
+    [GPU Acceleration Module\n(Matrix Ops & Error Handling)] as GPUAccel
+}
+
+package "Data Persistence & Local Storage" {
+    database "SQLite Local Database" as SQLiteDB {
+        folder "Persistent Storage" {
+            [Model Structure & Parameters]
+            [Training & Inference Logs]
+            [Data Loading Configuration]
+            [Fault & Error Records]
+        }
+    }
+    [Database Backup Files] as DBBackup
+    [Preset Datasets Repository\n(CIFAR, ImageNet, COCO, etc.)] as PresetData
+}
+
+package "Hardware Acceleration Layer" {
+    node "Host CPU & RAM" as CPUHost
+    node "GPU Hardware Resources" as GPUHardware
+}
+
+' User Interface to Back-End APIs
+MainUI --> BackendAPI
+ConfigUI --> BackendAPI
+TrainUI --> BackendAPI
+InferUI --> BackendAPI
+HelpUI ..> ConfigUI : provides guidance
+
+' Back-End Services Execution
+BackendAPI --> ModelMgmt
+BackendAPI --> TrainService
+BackendAPI --> InferService
+BackendAPI --> MonitorService
+
+' Back-End to MyTorch Framework Interactivity
+ModelMgmt --> FrameworkAPI
+TrainService --> FrameworkAPI
+InferService --> FrameworkAPI
+
+' Framework Components Architecture
+FrameworkAPI --> DataLoader
+FrameworkAPI --> ClassicModels
+FrameworkAPI --> WeightInit
+FrameworkAPI --> GPUAccel
+
+DataLoader --> PresetData : loads local/preset data
+DataLoader --> CPUHost : preprocessing & splitting
+
+' Monitoring & Control Loops
+MonitorService ..> GPUAccel : monitors GPU utilization & overflow
+MonitorService ..> TrainService : handles faults (e.g., gradient explosion)
+
+' Persistence Interactions
+ModelMgmt --> SQLiteDB : persists configurations & models
+TrainService --> SQLiteDB : logs training metrics & history
+InferService --> SQLiteDB : logs inference data & results
+BackupService --> SQLiteDB : executes auto/manual backup
+BackupService --> DBBackup : manages backup files
+
+' Low-Level Hardware Interactivity
+GPUAccel --> CPUHost : host memory transfer
+GPUAccel --> GPUHardware : async multi-core compute execution
+
+@enduml

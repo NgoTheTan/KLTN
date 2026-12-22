@@ -1,0 +1,142 @@
+@startuml
+skinparam componentStyle uml2
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+skinparam BoxPadding 10
+skinparam ParticipantPadding 10
+skinparam Shadowing false
+skinparam DefaultFontName "Helvetica"
+skinparam DefaultFontSize 12
+
+skinparam package {
+    BackgroundColor #F8F9FA
+    BorderColor #6C757D
+    FontColor #212529
+    FontStyle bold
+}
+
+skinparam node {
+    BackgroundColor #E9ECEF
+    BorderColor #495057
+}
+
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor #0D6EFD
+    FontColor #212529
+}
+
+skinparam database {
+    BackgroundColor #E8F4F8
+    BorderColor #0B7285
+    FontColor #0B7285
+}
+
+header EasyLaTex System Architecture Diagram
+footer Based on EasyLaTex Software Requirements Specification
+
+package "Client Layer (Web Browsers - Chrome, Firefox, Safari, Edge)" {
+    [User Interface SPA] as UI
+    component "Input & Canvas Module\n(Handwriting, Drag & Drop Upload)" as ModInput
+    component "LaTeX Editor & Preview Module\n(Real-time Preview & Verification)" as ModEditor
+    component "Workspace & Version Manager\n(Projects, Groups, Version Tree, Comments)" as ModWorkspace
+    component "Export Controller\n(PDF, LaTeX Source, PNG, JPEG)" as ModExport
+    
+    UI *-down- ModInput
+    UI *-down- ModEditor
+    UI *-down- ModWorkspace
+    UI *-down- ModExport
+}
+
+package "Edge & Routing Layer" {
+    node "Web Server / Reverse Proxy\n(Nginx 1.18+ / Apache 2.4+)" as WebServer {
+        [Reverse Proxy & TLS Termination\n(Security Defenses: CSRF, XSS, WAF)] as Ingress
+        [Static Asset Server] as StaticServer
+    }
+}
+
+package "Application Server Tier" {
+    node "Backend Core Services (Node.js / Python)" {
+        [API Gateway & Router\n(HTTP/REST & WebSocket Endpoints)] as APIGW
+        
+        package "Identity & Access" {
+            [User & Authentication Service\n(Registration, Login, Password Recovery, RBAC)] as AuthService
+        }
+
+        package "Project & Collaboration Domain" {
+            [Project & Workspace Service\n(Personal & Team Projects)] as ProjectService
+            [Group Collaboration Service\n(Groups, Sharing, Member Permissions)] as GroupService
+            [Version Control & Comment Service\n(Version Tree, Branching, Rollback, Comments)] as VersionService
+        }
+
+        package "Content Ingestion & File Processing" {
+            [File Management Service\n(Upload Handlers for JPG, PNG, PDF, CSV, XLSX)] as FileService
+            [Document Parser Service\n(CSV/Excel Multi-sheet Parser, PDF Extractor)] as DocParser
+            [Export Service\n(Document Packager & Exporter)] as ExportService
+        }
+    }
+}
+
+package "AI & Computing Services Tier" {
+    node "AI Recognition Engine (Python 3.8+)" as AIEngine {
+        [Deep Learning OCR & Vision Models\n(Formula & Table Recognition >=90% Acc.)] as OCRModel
+        [Handwritten Recognition Engine\n(Formulas & Large Table Structures)] as HWModel
+        [LaTeX Code Normalizer & Generator] as LaTeXGen
+    }
+
+    node "LaTeX Rendering & Compilation Engine" as RenderEngine {
+        [Real-time Rendering Service\n(Latency < 2s via WebSocket/HTTP)] as RenderService
+        [Compatible LaTeX Engine\n(TeX Live / MiKTeX / Compilers)] as TeXEngine
+    }
+}
+
+package "Persistence & Data Storage Layer" {
+    database "Relational Database\n(MySQL 8.0+ / PostgreSQL 12+)" as RDBMS {
+        [User Accounts & Auth Data]
+        [Groups & Permissions]
+        [Project Metadata & Workspaces]
+        [Version Trees & Branches]
+        [Comments & Edit History]
+    }
+    
+    node "Persistent File Storage" as Storage {
+        folder "Input Files\n(Images, PDFs, CSV, XLSX)" as InputStore
+        folder "Generated & Export Artifacts\n(LaTeX Sources, PDFs, Rendered Images)" as OutputStore
+    }
+}
+
+' Client to Web Server connections
+UI --> Ingress : HTTPS (REST APIs) & WSS (WebSockets)
+Ingress --> StaticServer : Static Web Assets
+Ingress --> APIGW : Route API & WS Connections
+
+' API Gateway internal distribution
+APIGW --> AuthService : Auth Verification & Session
+APIGW --> ProjectService : Project Operations
+APIGW --> GroupService : Group & Collaboration Ops
+APIGW --> VersionService : Version Tree & Comments
+APIGW --> FileService : File Upload Requests
+APIGW --> ExportService : Export Requests
+APIGW --> RenderService : Real-time Rendering (WS/REST)
+
+' Inter-service processing flows
+FileService --> DocParser : Structured File Parsing (CSV/XLSX/PDF)
+FileService --> AIEngine : Image & Handwriting Data
+DocParser --> LaTeXGen : Parsed Table/Doc Data
+HWModel --> LaTeXGen : Recognized Handwritten Formulas
+OCRModel --> LaTeXGen : Recognized Formula/Table Data
+LaTeXGen --> APIGW : Generated LaTeX Output
+
+RenderService --> TeXEngine : Compile LaTeX
+ExportService --> TeXEngine : Generate PDF & Image Artifacts
+
+' Data Access interactions
+AuthService --> RDBMS : User, Credentials & Teams
+ProjectService --> RDBMS : Project Records & State
+GroupService --> RDBMS : Groups & Member Relations
+VersionService --> RDBMS : Version Nodes, Comments & Tree State
+FileService --> Storage : Save Raw Input Files (DR-004)
+ExportService --> Storage : Save Output Artifacts (DR-005)
+RenderEngine --> Storage : Cache Rendered Previews
+
+@enduml

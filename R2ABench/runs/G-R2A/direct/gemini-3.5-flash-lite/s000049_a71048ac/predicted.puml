@@ -1,0 +1,35 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "Scala Interactive User" as UserScala
+actor "Schema Configuration User" as UserSchema
+actor "ML Workflow User" as UserML
+
+node "External Systems" {
+  [Apache Lucene Index] as LuceneIndex
+  [External Machine Learning Tools] as ExtML
+}
+
+package "attic-nlp4l (Scala)" {
+  component "Schema Loader & Parser" as SchemaParser
+  component "NLP & Search Engine" as NLPEngine
+  component "Document Vector Exporter" as VectorExporter
+  component "Experimental Chart Display" as ChartDisplay
+}
+
+UserSchema --> SchemaParser : "Supplies schema path/resource"
+SchemaParser --> SchemaParser : "Validates root, default analyzer, fields"
+
+UserScala --> NLPEngine : "Interactive & ad hoc processing"
+LuceneIndex --> NLPEngine : "Provides document & term data"
+SchemaParser --> NLPEngine : "Configures analysis & fields"
+
+NLPEngine --> VectorExporter : "Processed document/term data"
+VectorExporter --> ExtML : "Writes LIBSVM-format file"
+UserML --> ExtML : "Uses exported vectors"
+
+NLPEngine --> ChartDisplay : "Word count data"
+ChartDisplay --> UserScala : "Experimental chart visualization"
+
+@enduml

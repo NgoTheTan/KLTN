@@ -1,0 +1,180 @@
+@startuml
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+
+skinparam package {
+    BackgroundColor #F8F9FA
+    BorderColor #495057
+    FontColor #212529
+    FontStyle bold
+}
+
+skinparam component {
+    BackgroundColor #E9ECEF
+    BorderColor #6C757D
+    FontColor #212529
+}
+
+skinparam database {
+    BackgroundColor #E3F2FD
+    BorderColor #1976D2
+    FontColor #0D47A1
+}
+
+skinparam interface {
+    FontColor #212529
+}
+
+title POCD (Persistent Object Consistency Detection) - System Architecture Diagram
+
+' External Users and Systems
+actor "User / Architect" as User
+component [Third-Party Systems] as ThirdParty
+
+cloud "External Targets & Inputs" {
+    file "StarUML Files (.mdj)" as ExtMDJ
+    file "MySQL Scripts / DDL" as ExtSQL
+    database "Target MySQL Database" as TargetDB
+}
+
+' User Interface Layer
+package "User Interface Layer (Front-End SPA)" as UILayer {
+    component [Auth & Account UI] as UI_Auth
+    component [File Management UI] as UI_File
+    component [Detection Rule & Exception Config UI] as UI_Config
+    component [Detection & Matching Dashboard] as UI_Detection
+    component [Repair Suggestion & Action UI] as UI_Repair
+    component [Report Export & History UI] as UI_Report
+    component [Help Center & Demo Cases UI] as UI_Help
+}
+
+' Secure Boundary
+interface "HTTPS / SSL (REST & Open API)" as API_Gateway
+
+' Business Logic Layer
+package "Business Logic Layer (Back-End Core)" as BLLayer {
+    
+    package "API & Security Services" {
+        component [Open API Controller] as API_Ctrl
+        component [Authentication & RBAC Manager] as Auth_Mgr
+        component [Audit & Operation Logger] as Audit_Mgr
+    }
+
+    package "Parsing & Model Ingestion" {
+        component [MDJ Class Diagram Parser\n(Jackson JSON Converter)] as MDJ_Parser
+        component [Database Schema Parser\n(JDBC Metadata Extractor)] as DB_Parser
+        component [Database Relationship Extractor\n(FK & Trigger Analyzer)] as Rel_Extractor
+    }
+
+    package "Consistency & Detection Core" {
+        component [Entity & Attribute Matching Engine\n(Bipartite Graph Matching)] as Matching_Engine
+        component [Inconsistency Detection Engine\n(Fields, Types, Bounds, Multiplicity)] as Detection_Engine
+        component [Repair Recommendation & Topology Planner] as Repair_Planner
+        component [Automatic Repair Execution Engine] as Repair_Executor
+        component [Asynchronous Task Worker] as Async_Worker
+    }
+
+    package "Application Support Services" {
+        component [File Management Service] as File_Svc
+        component [Detection Rule & Exception Service] as Config_Svc
+        component [Report Generation & Export Service] as Report_Svc
+        component [Knowledge & Help Case Service] as Help_Svc
+    }
+}
+
+' Data Access Layer
+package "Data Access Layer (DAL)" as DALayer {
+    component [Account & Security DAO] as DAO_Auth
+    component [Model & Inconsistency DAO] as DAO_Detection
+    component [Rule & Exception Config DAO] as DAO_Config
+    component [History & Report DAO] as DAO_History
+    component [Audit Log DAO] as DAO_Log
+    component [JDBC Database Connector] as JDBC_Connector
+}
+
+' Persistence & Storage
+package "System Storage Infrastructure" {
+    database "POCD System Database\n(MySQL)" as POCD_DB {
+        folder "User & RBAC Data" as Data_User
+        folder "Detection Rules & Exceptions" as Data_Rules
+        folder "Matching & Inconsistency History" as Data_History
+        folder "Audit & Operation Logs" as Data_Logs
+    }
+    
+    folder "File Storage Repository" as FileRepo {
+        folder "Uploaded Class Diagrams & Scripts" as Store_Models
+        folder "Help Docs & Sample Cases" as Store_Help
+        folder "Exported Detection Reports" as Store_Reports
+    }
+}
+
+' Connectors - Users to UI
+User --> UI_Auth
+User --> UI_File
+User --> UI_Config
+User --> UI_Detection
+User --> UI_Repair
+User --> UI_Report
+User --> UI_Help
+
+' UI to Gateway
+UILayer ..> API_Gateway : Encrypted Payload (SSL)
+ThirdParty ..> API_Gateway : Open API Integration
+
+API_Gateway --> API_Ctrl
+API_Ctrl --> Auth_Mgr
+API_Ctrl --> Audit_Mgr
+
+' Services Interactions
+API_Ctrl --> File_Svc
+API_Ctrl --> Config_Svc
+API_Ctrl --> Report_Svc
+API_Ctrl --> Help_Svc
+API_Ctrl --> Async_Worker
+
+' Parsing Flows
+File_Svc --> MDJ_Parser : Dispatch .mdj
+File_Svc --> DB_Parser : Dispatch SQL/Connection
+ExtMDJ ..> MDJ_Parser : Parse Input
+ExtSQL ..> DB_Parser : Parse DDL
+
+' DB Parsing & JDBC
+DB_Parser --> JDBC_Connector : Query Catalog/Metadata
+Rel_Extractor --> DB_Parser : Scan Keys & Triggers
+JDBC_Connector --> TargetDB : JDBC Query / Execute Inspection
+
+' Core Detection Pipeline
+Async_Worker --> Matching_Engine : Trigger Matching
+MDJ_Parser --> Matching_Engine : Internal JSON Model
+DB_Parser --> Matching_Engine : Internal DB Model
+Rel_Extractor --> Matching_Engine : DB Relationship Model
+
+Matching_Engine --> Detection_Engine : Entity/Relationship Graphs
+Config_Svc --> Detection_Engine : Inject Rules & Exceptions
+Detection_Engine --> Repair_Planner : Generate Suggestions
+Repair_Planner --> Repair_Executor : Order Repair Sequence
+Repair_Executor --> JDBC_Connector : Execute Auto DB Repair
+Repair_Executor --> TargetDB : Apply Schema Changes
+Repair_Executor ..> ExtMDJ : Update Model (.mdj)
+
+' DAL Integrations
+Auth_Mgr --> DAO_Auth
+Config_Svc --> DAO_Config
+Detection_Engine --> DAO_Detection
+Report_Svc --> DAO_History
+Audit_Mgr --> DAO_Log
+File_Svc --> FileRepo : Store / Retrieve Files
+Report_Svc --> Store_Reports : Save Reports
+Help_Svc --> Store_Help : Read Cases & Manuals
+
+' DAOs to System DB
+DAO_Auth --> Data_User
+DAO_Config --> Data_Rules
+DAO_Detection --> Data_History
+DAO_History --> Data_History
+DAO_Log --> Data_Logs
+
+@enduml

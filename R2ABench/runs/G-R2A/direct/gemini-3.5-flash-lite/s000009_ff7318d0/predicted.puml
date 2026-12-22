@@ -1,0 +1,64 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+
+actor "Football Enthusiast / Chatbot User / Reminder Requester" as User
+
+package "AWS Cloud Environment" {
+    
+    package "Frontend Layer" {
+        component "Web Application\n(HTML/CSS/Bootstrap/jQuery)\nHosted on Amazon S3" as Frontend
+    }
+
+    package "Security & Identity Layer" {
+        component "Amazon Cognito" as Cognito
+        component "AWS IAM" as IAM
+    }
+
+    package "API & Routing Layer" {
+        component "Amazon API Gateway\n(AWS Signature v4 / execute-api)" as APIGateway
+    }
+
+    package "Compute & Backend Layer" {
+        component "AWS Lambda\n(Python / Node.js Backend Logic)" as Lambda
+        component "Amazon EC2\n(Kafka + Apache Avro Live Score Pipeline)" as EC2Kafka
+    }
+
+    package "Machine Learning Layer" {
+        component "Amazon SageMaker\n(Match Predictions)" as SageMaker
+    }
+
+    package "Notification Layer" {
+        component "Amazon SQS\n(Reminder Queue)" as SQS
+        component "Amazon SNS\n(SMS Delivery)" as SNS
+    }
+
+    package "Data & Storage Layer" {
+        component "Amazon DynamoDB\n(Match Results, Stats, Fixtures)" as DynamoDB
+        component "Elasticsearch\n(Match Search & Retrieval)" as Elasticsearch
+    }
+}
+
+' User interactions
+User --> Frontend : Uses Web App / Chatbot / Requests Reminders
+
+' Frontend to AWS Entry points
+Frontend --> Cognito : Authentication
+Frontend --> IAM : Security Context
+Frontend --> APIGateway : HTTP API Requests (JSON / execute-api)
+
+' API Gateway to Backend
+APIGateway --> Lambda : Invokes Backend Handlers & Chatbot Logic
+
+' Backend internal service interactions
+Lambda --> DynamoDB : Persists & Queries Match Data
+DynamoDB --> Elasticsearch : Data Synchronization / Search Indexing
+Lambda --> SageMaker : Requests Match Predictions
+Lambda --> SQS : Queues Reminder Requests
+SQS --> SNS : Triggers SMS Notifications
+SNS --> User : Delivers SMS Reminders
+
+' Streaming Pipeline
+EC2Kafka --> Lambda : Streams Live Score Updates (Avro)
+
+@enduml

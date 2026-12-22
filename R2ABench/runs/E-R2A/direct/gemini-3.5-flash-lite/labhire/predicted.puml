@@ -1,0 +1,63 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam DefaultTextAlignment center
+skinparam ArrowColor #2C3E50
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #2C3E50
+skinparam DatabaseBackgroundColor #EBF5FB
+skinparam DatabaseBorderColor #2980B9
+skinparam RectangleBackgroundColor #FEF9E7
+skinparam RectangleBorderColor #D4AC0D
+
+title LabHire Software Architecture Diagram
+
+node "Client Layer" {
+    [Mobile App\n(Android / iOS / WeChat)] as MobileClient
+    [Desktop Web Browser\n(Chrome / Firefox / Edge)] as WebClient
+}
+
+node "Presentation & Gateway Layer" {
+    [Load Balancer / API Gateway] as Gateway
+}
+
+node "Core Business Services Layer" {
+    [Authentication & Certification Service\n(Email / Verification Code)] as AuthService
+    [Project Management Service\n(Publication / Search / Application)] as ProjectService
+    [Recommendation & Sorting Service\n(Collaborative Filtering / Popularity)] as RecService
+    [Community & Interaction Service\n(Posts / Comments / Chat / Favorites)] as CommunityService
+    [Review & Risk-Control Service\n(Audit / Content Moderation)] as AuditService
+}
+
+node "Notification & Communication Layer" {
+    [Notification Service\n(In-site / Email Push)] as NotificationService
+    [Encrypted Chat Service] as ChatService
+}
+
+database "Back-End Database" {
+    [Relational Database\n(Users, Projects, Posts, Reviews)] as RDBMS
+    [File Storage\n(Resumes up to 10MB)] as FileStore
+}
+
+WebClient --> Gateway
+MobileClient --> Gateway
+
+Gateway --> AuthService
+Gateway --> ProjectService
+Gateway --> RecService
+Gateway --> CommunityService
+Gateway --> AuditService
+
+AuthService --> RDBMS
+ProjectService --> RDBMS
+RecService --> RDBMS
+CommunityService --> RDBMS
+AuditService --> RDBMS
+
+ProjectService --> FileStore : Resume Upload (PDF)
+CommunityService --> ChatService : Encrypted Chat
+AuthService --> NotificationService : Verification Codes
+ProjectService --> NotificationService : Application / Status Alerts
+CommunityService --> NotificationService : Comment / Favorite Alerts
+AuditService --> NotificationService : Review Feedback
+
+@enduml

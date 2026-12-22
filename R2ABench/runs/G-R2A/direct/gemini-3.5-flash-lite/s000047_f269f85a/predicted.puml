@@ -1,0 +1,61 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #333333
+skinparam ArrowColor #666666
+skinparam PackageBackgroundColor #F1F3F5
+skinparam PackageBorderColor #CED4DA
+
+title archifiltre-docs System Architecture Diagram
+
+node "Electron Desktop Application" {
+    
+    package "Controllers & Settings" {
+        [Settings Controller] as SettingsCtrl
+        [Export Controller] as ExportCtrl
+        [Hash Controller] as HashCtrl
+    }
+
+    package "Core Logic & Translation" {
+        [Settings Sanitizer] as Sanitizer
+        [Translation Module] as TranslationModule
+    }
+
+    package "Background Workers & Processing" {
+        [Tree CSV Worker] as TreeWorker
+        [RESIP Worker] as ResipWorker
+        [CSV Export Worker] as CsvWorker
+        [Excel Export Worker] as ExcelWorker
+        [Batch Hash Processor] as HashProcessor
+    }
+
+    package "Storage & File System" {
+        database "User Data Directory" as UserData {
+            [hash-result-debug]
+            [hash-error-debug]
+        }
+        [Persisted Settings] as Storage
+    }
+}
+
+' Settings Flow
+Storage --> SettingsCtrl : Persisted settings input
+SettingsCtrl --> Sanitizer : Validate & normalize ({}, "", undefined, invalid)
+Sanitizer --> SettingsCtrl : Normalized settings (defaults applied)
+
+' Translation Context
+TranslationModule --> ExportCtrl : Current language context
+
+' Export Workflows
+ExportCtrl --> TreeWorker : Tree CSV export + language
+ExportCtrl --> ResipWorker : RESIP export (files, metadata, aliases, comments, tags)
+ExportCtrl --> CsvWorker : CSV export (data + language)
+ExportCtrl --> ExcelWorker : Excel export (CsvExporterData + language)
+
+' Hash Workflow
+HashCtrl --> HashProcessor : Submit paths & base path
+HashProcessor --> UserData : Write debug output files
+UserData --> [hash-result-debug]
+UserData --> [hash-error-debug]
+
+@enduml

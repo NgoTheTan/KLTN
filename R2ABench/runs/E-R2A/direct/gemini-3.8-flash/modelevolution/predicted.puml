@@ -1,0 +1,127 @@
+@startuml
+skinparam handwritten false
+skinparam monochrome false
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam roundCorner 8
+skinparam linetype ortho
+
+skinparam package {
+    BackgroundColor #F8F9FA
+    BorderColor #6C757D
+    FontColor #212529
+    FontStyle bold
+}
+
+skinparam node {
+    BackgroundColor #E9ECEF
+    BorderColor #495057
+}
+
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor #0D6EFD
+    FontColor #212529
+}
+
+skinparam database {
+    BackgroundColor #E7F1FF
+    BorderColor #0D6EFD
+    FontColor #084298
+}
+
+skinparam actor {
+    BackgroundColor #FFE69C
+    BorderColor #997404
+}
+
+actor "Learner" as learner
+actor "Model Contributor" as contributor
+actor "Administrator" as admin
+
+package "Client Tier (Browser / Presentation)" {
+    component "Web Interface\n(Responsive UI / HTML & CSS)" as WebUI {
+        component "Navigation & Layout System\n(<= 10 Nav Entries, Side/Bottom Columns)" as NavSystem
+        component "Account & Auth UI\n(Login, 2FA, Register, Profile, Pwd)" as AuthUI
+        component "Model Search & Attribute View\n(Search Engine, Textual Profiles)" as ViewUI
+        component "Evolution Topology View\n(Multi-Model Graph, Detail Diffs)" as TopologyUI
+        component "Contribution & Code Editor UI\n(ONNX Upload, PyTorch Online IDE)" as EditUI
+        component "User & Permission Admin UI\n(Role Review, User Deletion, Audits)" as AdminUI
+    }
+    component "Browser Console Interface" as BrowserConsole
+}
+
+package "Back-End Service Tier (Application Logic)" {
+    component "API Gateway & Security Controller\n(HTTP/HTTPS, TLS, Spoofing/Tamper Checks)" as Gateway
+    
+    component "Authentication & Access Control\n(Two-Factor Auth, OAuth 2.0, Privilege Check)" as SecurityService
+    
+    component "User & Permission Management\n(Learner / Contributor / Admin Roles, Review Engine)" as UserService
+    
+    component "Model Management Service\n(Profiles, Versions, Approval Logic, Soft/Hard Delete)" as ModelService
+    
+    component "Evolution Relationship Service\n(Evolution Mapping, Internal Layer Reuse Management)" as EvolutionService
+    
+    component "Dataset & Performance Service\n(Dataset Registry, Metrics: Accuracy, Execution Time)" as DatasetService
+    
+    component "Storage & Encryption Manager\n(Symmetric Encryption: AES/DES, PCI DSS Compliant)" as CryptoManager
+}
+
+package "Algorithm Support Tier (Python Analytics Engine)" {
+    component "Python Library Interface\n(Core Scientific & Deep Learning Libs)" as PyInterface
+    
+    component "Model Parser & Inspector\n(ONNX Operator Extractor, PyTorch Code Analyzer)" as ModelParser
+    
+    component "Topology & Diff Computation Engine\n(Operator Addition/Deletion, Layer Reuse, Graph Synthesis)" as TopologyEngine
+    
+    component "Model Performance Evaluator\n(Execution Profiling, Metric Extraction)" as PerformanceEvaluator
+}
+
+package "Data Persistence Tier" {
+    database "MySQL Relational Database\n(Users, Roles, Permissions, Applications,\nDatasets, Trained Models, Metrics, Profiles)" as MySQL
+    
+    database "Neo4j Graph Database\n(Model Evolution Graphs, Version Iterations,\nComputational Layer Reuse Topologies)" as Neo4j
+    
+    folder "Encrypted Model & Code Store\n(AES/DES Encrypted ONNX Files,\nPyTorch Source Scripts)" as FileStorage
+}
+
+' External Interface Connections
+learner --> WebUI : HTTPS
+contributor --> WebUI : HTTPS
+admin --> WebUI : HTTPS
+WebUI ..> BrowserConsole : Diagnostic Logs
+
+' Client to Backend
+WebUI --> Gateway : HTTPS / TLS\n(TCP/IP, Port Protocols)
+Gateway --> SecurityService : Validate Token & Session
+Gateway --> UserService
+Gateway --> ModelService
+Gateway --> EvolutionService
+Gateway --> DatasetService
+
+' Backend Internal Collaborations
+SecurityService ..> UserService : Verify Roles & Permissions
+ModelService --> CryptoManager : Encrypt/Decrypt Models
+ModelService --> EvolutionService : Coordinate Evolution
+EvolutionService --> DatasetService : Associate Datasets
+
+' Backend to Algorithm Tier
+ModelService --> PyInterface : Forward Uploaded Models
+EvolutionService --> PyInterface : Request Graph Computation
+DatasetService --> PyInterface : Evaluate Models
+
+PyInterface --> ModelParser : Parse Structure
+PyInterface --> TopologyEngine : Compute Evolution Diff
+PyInterface --> PerformanceEvaluator : Profile Models
+
+' Data Access
+UserService --> MySQL : Read/Write User & Role Data
+DatasetService --> MySQL : Store Datasets & Performance Metrics
+ModelService --> MySQL : Store Model Metadata & Approvals
+CryptoManager --> FileStorage : Read/Write Encrypted Files (AES/DES)
+
+EvolutionService --> Neo4j : Query / Store Graph Relationships
+TopologyEngine --> Neo4j : Cypher Graph Operations & Traversal
+
+@enduml

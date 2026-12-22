@@ -1,0 +1,55 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #333333
+skinparam ArrowColor #444444
+
+left to right direction
+
+actor "Music Enthusiast /\nGeneral User" as User
+
+node "Client Environment" {
+    [Web Browser / Frontend] as Browser
+}
+
+node "Infrastructure / Gateway Layer" {
+    [Nginx 1.19.8\n(Reverse Proxy / Load Balancer)] as Nginx
+}
+
+node "Application & Services Layer (Ubuntu 18.04 LTS)" {
+    
+    node "Web Backend (Golang / Gin)" {
+        [API & Business Logic Server] as Backend
+    }
+
+    node "Scheduling Module" {
+        [Task Scheduler\n(Daily 02:00 & User Triggers)] as Scheduler
+    }
+
+    node "Algorithm Service" {
+        [AI Generation, Training,\nClassification & Recommendation] as Algorithm
+    }
+}
+
+node "Middleware & Storage Layer" {
+    [RabbitMQ 3.8.14\n(Task Queue / MQ)] as RabbitMQ
+    [etcd 3.4.15\n(Service Coordination)] as Etcd
+    [Apache Hadoop 3.2.2\n(Data Storage & Processing)] as Hadoop
+}
+
+' Relationships
+User --> Browser : HTTPS / TCP/IP
+Browser --> Nginx : HTTPS / TCP/IP
+Nginx --> Backend : Reverse Proxy / Load Balancing
+
+Backend --> Etcd : Service Discovery & Config
+Backend --> Hadoop : Data Storage (Scores, Users, Models, Logs)
+Backend --> RabbitMQ : Push Generation Tasks
+
+Scheduler --> RabbitMQ : Push Daily Tasks (Training, Classify, Recommend)
+RabbitMQ --> Algorithm : Consume Tasks
+
+Algorithm --> Hadoop : Read/Write Model Parameters & Scores
+Algorithm --> Backend : Exception Notifications / Status Updates
+
+@enduml

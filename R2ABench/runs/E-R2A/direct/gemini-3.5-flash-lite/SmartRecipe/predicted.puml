@@ -1,0 +1,69 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam componentStyle rectangle
+
+actor "General User" as user
+actor "Health-Conscious User" as healthUser
+actor "Food-Making User" as makeUser
+actor "Food Critic" as critic
+actor "Catering Company" as catering
+actor "System Administrator" as admin
+
+rectangle "Mobile Terminals (Android / iOS App)" {
+  component "Mobile App Interface" as mobileApp {
+    component "Login Interface" as uiLogin
+    component "User Main Interface" as uiMain
+    component "Photo Recognition UI" as uiPhoto
+    component "Recipe Display UI" as uiRecipe
+    component "Health Center / Nutrition UI" as uiHealth
+    component "Community Sharing UI" as uiCommunity
+    component "Recommendation UI" as uiRecommend
+    component "Administrator UI" as uiAdmin
+  }
+}
+
+rectangle "Backend Services" {
+  component "Backend Service Layer" as backend {
+    component "Control Layer" as ctrlLayer
+    component "Business & Service Layer\n(Spring Boot)" as springBoot {
+      component "User & Auth Module" as mAuth
+      component "Recipe Recognition & Search Module" as mRecipe
+      component "Health & Diet Module" as mHealth
+      component "Community & Interaction Module" as mCommunity
+      component "Recommendation Module" as mRecommend
+      component "Admin Management Module" as mAdmin
+    }
+    component "Data Access Layer" as dataAccess
+  }
+
+  component "Model Inference Service\n(Flask)" as flaskModel {
+    component "Image Preprocessing & Validation" as modelPreprocess
+    component "Deep Learning Model Inference" as modelInference
+  }
+}
+
+database "Data Storage" {
+  database "MySQL\n(Structured Data)" as mysql
+  database "Redis\n(Cache)" as redis
+}
+
+user --> mobileApp
+healthUser --> mobileApp
+makeUser --> mobileApp
+critic --> mobileApp
+catering --> mobileApp
+admin --> mobileApp
+
+mobileApp --> ctrlLayer : Ajax & Direct Interaction
+
+ctrlLayer --> springBoot
+springBoot --> dataAccess
+springBoot --> flaskModel : Image Matrix Vectors / Inference Request
+
+dataAccess --> mysql : Read/Write Structured Data
+dataAccess --> redis : Cache Operations
+
+flaskModel --> modelPreprocess
+modelPreprocess --> modelInference
+
+@enduml

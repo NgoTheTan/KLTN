@@ -1,0 +1,158 @@
+@startuml
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+
+title Smart Recipe System - System Architecture Diagram
+
+' Actors
+actor "Mobile Users\n(General, Health-conscious, Food Critics)" as User
+actor "System Administrator" as Admin
+actor "Catering Company" as Catering
+
+' Client Tier
+package "Client Tier (Mobile Terminals - Android / iOS)" as ClientTier {
+    component "UI & Interaction Modules" as UI {
+        portin "User Touch / Camera" as InputPort
+        component "Personal Info & Auth View" as AuthView
+        component "Recipe Search & Display View" as SearchView
+        component "Photo Recognition & Local Preprocessing" as PhotoModule
+        component "Health Center & Diet Plan View" as HealthView
+        component "Community Sharing & Map View" as CommunityView
+        component "Recommendation View" as RecView
+        component "Admin Management View" as AdminView
+    }
+}
+
+User --> InputPort
+Admin --> AdminView
+Catering ..> SearchView : Data Queries
+
+' Backend Tier
+package "Backend Services Tier" as BackendTier {
+
+    ' Flask Inference Service
+    package "Flask Inference Service (AI Subsystem)" as FlaskService {
+        component "Inference API Controller" as FlaskAPI
+        component "Image Vector Preprocessor" as ImgPreproc
+        component "Deep Learning Food Recognition Model" as DLModel
+
+        FlaskAPI --> ImgPreproc
+        ImgPreproc --> DLModel
+    }
+
+    ' Spring Boot Main Application
+    package "Spring Boot Main Business Service" as SpringBootApp {
+        
+        ' Control Layer
+        package "Control Layer (REST / Ajax Controllers)" as ControlLayer {
+            component "Auth Controller" as AuthCtrl
+            component "Recipe & Search Controller" as RecipeCtrl
+            component "Health & Nutrition Controller" as HealthCtrl
+            component "Community & Interaction Controller" as CommCtrl
+            component "Recommendation Controller" as RecCtrl
+            component "Admin & Review Controller" as AdminCtrl
+            component "Catering Data Controller" as CateringCtrl
+        }
+
+        ' Business / Service Layer
+        package "Business Service Layer" as ServiceLayer {
+            component "User & Account Service" as UserSvc
+            component "Recipe Management & Search Service" as RecipeSvc
+            component "Health Analysis & Diet Plan Service" as HealthSvc
+            component "Community & Moderation Service" as CommSvc
+            component "Intelligent Recommendation Engine" as RecSvc
+            component "Food-Taboo & Nutrition Evaluator" as TabooSvc
+            component "Merchant Location & Catering Data Service" as CateringSvc
+        }
+
+        ' Data Access Layer
+        package "Data Access Layer (DAO / Repository)" as DAOLayer {
+            component "User DAO" as UserDAO
+            component "Recipe & Ingredient DAO" as RecipeDAO
+            component "Health & Disease DAO" as HealthDAO
+            component "Community & Review DAO" as CommDAO
+            component "User History & Feature DAO" as HistoryDAO
+            component "Merchant & Location DAO" as MerchantDAO
+        }
+    }
+}
+
+' Data Storage Tier
+package "Data Storage & Caching Tier" as DataTier {
+    database "MySQL Database\n(Structured Relational Data)" as MySQL {
+        collections "User & Auth Records" as DB_User
+        collections "Recipes & Food Taboos" as DB_Recipe
+        collections "Ingredients & Nutrition Data" as DB_Nutrition
+        collections "Health Profiles & Diet Plans" as DB_Health
+        collections "Community Posts, Reviews & Comments" as DB_Comm
+        collections "Merchants & User History" as DB_History
+    }
+
+    database "Redis Cache\n(High-Performance In-Memory)" as Redis {
+        collections "Tokens & Session Data" as Cache_Session
+        collections "Hot Recipe & Search Results" as Cache_Recipe
+        collections "Feature Vectors & Query History" as Cache_Query
+    }
+}
+
+' Client to Backend Communication
+PhotoModule --> RecipeCtrl : Direct / Ajax (Image Upload)
+SearchView --> RecipeCtrl : Ajax (Search Query)
+AuthView --> AuthCtrl : Ajax / HTTPS (Login/Register)
+HealthView --> HealthCtrl : Ajax (Health Data & Check-ins)
+CommunityView --> CommCtrl : Ajax (Posts, Likes, Comments, Map)
+RecView --> RecCtrl : Ajax (Rec Requests)
+AdminView --> AdminCtrl : Direct / HTTPS (Review, Recipe Ops)
+Catering --> CateringCtrl : Analytical Queries
+
+' Control to Service mappings
+AuthCtrl --> UserSvc
+RecipeCtrl --> RecipeSvc
+RecipeCtrl --> TabooSvc
+HealthCtrl --> HealthSvc
+HealthCtrl --> TabooSvc
+CommCtrl --> CommSvc
+CommCtrl --> CateringSvc
+RecCtrl --> RecSvc
+AdminCtrl --> CommSvc
+AdminCtrl --> RecipeSvc
+AdminCtrl --> UserSvc
+CateringCtrl --> CateringSvc
+
+' Inter-service Communication (Spring Boot <-> Flask Inference)
+RecipeSvc --> FlaskAPI : HTTP / REST (Preprocessed Image Data)
+FlaskAPI --> RecipeSvc : Predicted Food Class & Confidences
+
+' Service to Service Dependencies
+RecipeSvc --> TabooSvc : Validate Ingredients
+HealthSvc --> TabooSvc : Check Taboos & Calories
+RecSvc --> HistoryDAO : Read User Logs
+RecSvc --> RecipeDAO : Match Content
+
+' Service to DAO mappings
+UserSvc --> UserDAO
+RecipeSvc --> RecipeDAO
+HealthSvc --> HealthDAO
+CommSvc --> CommDAO
+CateringSvc --> MerchantDAO
+RecSvc --> HistoryDAO
+
+' Service to Redis Cache
+UserSvc ..> Cache_Session : Session & Token Ops
+RecipeSvc ..> Cache_Recipe : Read / Evict Cache
+RecSvc ..> Cache_Query : Cache Intermediate Vectors
+
+' DAO to MySQL
+UserDAO --> DB_User
+RecipeDAO --> DB_Recipe
+RecipeDAO --> DB_Nutrition
+HealthDAO --> DB_Health
+HealthDAO --> DB_Nutrition
+CommDAO --> DB_Comm
+HistoryDAO --> DB_History
+MerchantDAO --> DB_History
+
+@enduml

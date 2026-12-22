@@ -1,0 +1,58 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "Application Developer" as Dev
+
+package "JVM Application" {
+  component "Auditing API Client" as AuditorClient
+  component "AuditorEventConfig" as Config
+  component "Object State Comparator" as Comparator
+}
+
+package "lowes/auditor Library" {
+  interface "Auditing API" as AuditAPI
+  
+  package "Filtering & Processing" as Processing {
+    component "AuditEventElementFilter" as Filter
+    component "InclusionFilter" as IncFilter
+  }
+
+  package "Event Generation" as Generation {
+    component "AuditEvent Generator" as EventGen
+  }
+
+  package "Infrastructure Abstractions" as Infra {
+    interface "EventPublisher" as PubInterface
+    interface "LogProvider" as LogInterface
+    interface "AuditEventElementFilter" as FilterInterface
+  }
+}
+
+package "Infrastructure Implementations" {
+  component "Kafka Event Publisher" as KafkaPublisher
+  component "Default Log Provider" as LogProviderImpl
+}
+
+cloud "Kafka Event Stream / Topic" as KafkaTopic
+
+' Relationships
+Dev --> AuditAPI : Uses (oldObject, newObject, config)
+AuditAPI -- AuditorClient
+
+AuditorClient --> Config : Accepts
+AuditorClient --> Comparator : Compares states
+Comparator --> EventGen : Passes differences
+
+EventGen --> Filter : Applies element filters
+Filter <|-- IncFilter
+
+EventGen --> PubInterface : Publishes AuditEvent
+EventGen --> LogInterface : Logs activity
+
+PubInterface <|-- KafkaPublisher : Default implementation
+LogInterface <|-- LogProviderImpl : Default implementation
+
+KafkaPublisher --> KafkaTopic : Serialized JSON AuditEvent
+
+@enduml

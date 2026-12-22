@@ -1,0 +1,37 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+actor "HTTP Client" as Client
+
+package "HTTP Proxy System" {
+    component "HTTP Proxy" as Proxy {
+        portin "Inbound" as ProxyIn
+        portout "Upstream" as ProxyOut
+    }
+    
+    component "Test Server\n(Grizzly / Jersey)" as TestServer {
+        endpoint "GET /download" as DownloadEp
+        endpoint "File Upload Handler" as UploadEp
+    }
+    
+    component "Asynchronous Test Client" as TestClient {
+        artifact "Workload Generator\n(50 Threads / 50k Requests)" as WorkloadGen
+    }
+}
+
+node "Upstream Server" as UpstreamServer {
+    folder "Filesystem" as FS {
+        file "Target File" as TargetFile
+    }
+}
+
+Client --> ProxyIn : Inbound FullHttpRequest
+ProxyOut --> UpstreamServer : Forwarded Request (URI, Headers, Body)
+TestClient --> TestServer : HTTP GET / Async Workload
+TestServer --> TargetFile : Check Existence & Read
+DownloadEp --> Client : Binary Payload & Content-Disposition
+UploadEp --> TestServer : Map Payload {filepath}
+WorkloadGen --> TestClient : Count HTTP 200 Responses
+
+@enduml

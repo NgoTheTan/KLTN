@@ -1,0 +1,45 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #333333
+skinparam ComponentBackgroundColor #E2E8F0
+skinparam ComponentBorderColor #4A5568
+skinparam ArrowColor #2D3748
+
+node "Kubernetes Cluster" {
+    component "ClearML Agent Runtime\n(allegroai/clearml-agent)" as Agent {
+        component "Kubernetes Glue" as Glue
+        component "Service Pod Mode" as ServicePod
+        component "Worker Telemetry\n& Logging" as Telemetry
+        component "Backend Service Client" as APIClient
+    }
+
+    node "Pod / Job Environment" {
+        component "Experiment Environment\n& Monitor" as Experiment
+    }
+}
+
+node "ClearML Server / Backend" as Server {
+    component "Execution Queue" as Queue
+    component "Events Service (v2.5)" as EventsService
+    component "Models Service (v2.4)" as ModelsService
+    component "General Backend Services" as Backend
+}
+
+node "Docker Host / Runtime" as Docker {
+    folder "Mapped Docker Socket" {
+        [Sibling Docker Containers]
+    }
+}
+
+Queue --> Glue : Pulls queued jobs
+Glue --> Experiment : Prepares & runs (YAML Template)
+ServicePod --> Docker : Manages sibling containers\n(via mapped socket)
+
+Agent --> Server : Status reporting & Ping (2s / 30s)
+APIClient --> Backend : create, get, get_by_id, get_all, get_all_ex
+APIClient --> EventsService : Scalar metrics / Histograms
+APIClient --> ModelsService : Model metadata & delete requests
+
+Experiment --> Telemetry : Stdout/Stderr logs & Memory stats
+@enduml

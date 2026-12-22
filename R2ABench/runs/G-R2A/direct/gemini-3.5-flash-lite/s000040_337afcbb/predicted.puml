@@ -1,0 +1,36 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "External User / System" as User
+
+package "PlugIt Proxy Platform" {
+  component "PlugIt Proxy" as Proxy {
+    component "API Endpoint" as ProxyAPI
+    component "Standalone Mail Workflow" as MailWorkflow {
+      component "Mail Parser & Validator" as MailValidator
+      component "Mail Handler" as MailHandler
+    }
+  }
+  database "Proxy-side Data Store" as ProxyDB
+}
+
+package "PlugIt Service Environment" {
+  component "PlugIt Service" as Service {
+    component "PlugIt API Client" as APIClient
+    component "Configuration Manager" as ConfigMgr
+    component "Migration Engine (Alembic)" as MigrationEngine
+  }
+  database "Service Database\n(MySQL / SQLite)" as ServiceDB
+}
+
+User --> Proxy : External Access / UI Experience
+Proxy --> Service : PlugIt Protocol
+ProxyAPI <-- APIClient : API Requests (Users, Tags, Orgs, Members, Email, Topics)
+ProxyDB -- Proxy
+MigrationEngine --> ServiceDB : Version-managed Upgrades
+Service --> ServiceDB : Service Data
+ConfigMgr ..> Service : Loads API_URL, SQLALCHEMY_URL, DEBUG, PI_BASE_URL, PI_ALLOWED_NETWORKS
+ConfigMgr ..> Service : Loads Local/Private Settings
+
+@enduml

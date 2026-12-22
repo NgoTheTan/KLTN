@@ -1,0 +1,43 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #333333
+skinparam ArrowColor #666666
+
+title Squatm3gator System Architecture
+
+node "Client Browser / Application" as Client {
+    [Web UI Entry Page (index.html)]
+}
+
+node "Squatm3gator API Server" as APIserver {
+    [HTTP API & Error Handler]
+    [WebSocket / Socket.IO Channel]
+    [Background Consumer Thread]
+}
+
+node "Message Broker / State" as RedisNode {
+    [Redis Queue (Job & Reporting Channel)]
+}
+
+node "Execution Engine" as EngineNode {
+    [Wrapped squatm3 CLI Engine]
+}
+
+cloud "External Services" as External {
+    [GoDaddy API Endpoints]
+}
+
+Client --> [HTTP API & Error Handler] : HTTP GET / & Domain Requests
+Client <--> [WebSocket / Socket.IO Channel] : Asynchronous Updates & Results
+
+[HTTP API & Error Handler] --> [Redis Queue (Job & Reporting Channel)] : Publish Job (Session/Job ID)
+[Background Consumer Thread] <-- [Redis Queue (Job & Reporting Channel)] : Listen for Jobs
+[Background Consumer Thread] --> [Wrapped squatm3 CLI Engine] : Invoke Subprocess & Options (--output=json, -Hf, etc.)
+[Wrapped squatm3 CLI Engine] --> [Background Consumer Thread] : Worker Output (WORKER_ID#JOB_UUID#...)
+[Background Consumer Thread] --> [Redis Queue (Job & Reporting Channel)] : Publish Report Message
+[Redis Queue (Job & Reporting Channel)] --> [WebSocket / Socket.IO Channel] : Filter & Forward to Session
+
+[HTTP API & Error Handler] ..> [GoDaddy API Endpoints] : Optional HTTP Check (Authorization: sso-key)
+
+@enduml

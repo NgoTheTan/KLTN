@@ -1,0 +1,69 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #333333
+skinparam ArrowColor #666666
+skinparam componentStyle rectangle
+
+actor "System Annotation Administrator" as Admin
+actor "Data Annotator" as Annotator
+actor "Researcher" as Researcher
+
+node "Tencent Cloud Deployment (Docker)" {
+  node "Nginx Reverse Proxy / Load Balancer" as Nginx {
+    component "Nginx Proxy" as Proxy
+  }
+
+  node "Front-End Tier (Vue.js)" {
+    component "Vue 3.0 / Ant Design UI" as Frontend
+  }
+
+  node "Spring Cloud Microservice Back-End" {
+    component "Spring Gateway & Security" as Gateway
+    
+    package "Subsystems" {
+      component "Annotation Subsystem\n(Controller, Project, Task, Tag, Result)" as AnnotationSubsystem
+      component "Mining Subsystem\n(Upload, Format Conversion, Model Selection)" as MiningSubsystem
+    }
+  }
+
+  node "Infrastructure & Data Tier" {
+    database "MySQL\n(Structured Data & Indexes)" as MySQL
+    database "Minio\n(Object Storage: PDF, HTML, TXT)" as Minio
+    database "Redis Cache" as Redis
+    queue "RabbitMQ\n(Asynchronous Processing)" as RabbitMQ
+  }
+}
+
+cloud "External Services" {
+  component "GPT API / ChatGPT Interface" as GPTAPI
+  component "BERT / ML Models" as MLModels
+}
+
+' User interactions
+Admin --> Proxy : HTTP/HTTPS
+Annotator --> Proxy : HTTP/HTTPS
+Researcher --> Proxy : HTTP/HTTPS
+
+Proxy --> Frontend : Serve Web App / Route
+Frontend --> Gateway : Axios HTTP / REST (COM-001)
+
+Gateway --> AnnotationSubsystem : Route
+Gateway --> MiningSubsystem : Route
+
+' Internal Subsystem Interactions & Data Access
+AnnotationSubsystem --> MySQL : ORM (MyBatis/Plus)
+AnnotationSubsystem --> Minio : Object References
+AnnotationSubsystem --> Redis : Cache Access
+
+MiningSubsystem --> MySQL : ORM (MyBatis/Plus)
+MiningSubsystem --> Minio : Object References
+MiningSubsystem --> RabbitMQ : Async File Conversion Task
+RabbitMQ --> MiningSubsystem : Process Conversion
+
+' External model integrations
+MiningSubsystem --> GPTAPI : Entity/Mining API Invocation
+MiningSubsystem --> MLModels : Paragraph Localization / BERT
+AnnotationSubsystem --> GPTAPI : Entity Annotation Support
+
+@enduml

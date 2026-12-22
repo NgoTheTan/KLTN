@@ -1,0 +1,51 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultTextAlignment center
+
+node "Client / End-User Channels" {
+  [End-User Channels\n(Text/Call)] as UserChannels
+  [Frontend Form] as FrontendForm
+}
+
+node "Next.js Frontend & Session Handler" {
+  [Next.js Frontend App] as NextFrontend
+  [Session Handler] as SessionHandler
+}
+
+node "Middleware Layer" {
+  [Middleware\n(Address & Service-Area Checks)] as Middleware
+}
+
+node "Backend (Firebase Functions)" {
+  [Login API\n(POST /api/login)] as LoginAPI
+  [Logout API\n(POST /api/logout)] as LogoutAPI
+  [Session Middleware & Store] as SessionStore
+  [Firebase Auth / Admin] as FirebaseAuth
+  [Backend Task Handling] as TaskHandling
+}
+
+cloud "External Services" {
+  [OnFleet Task System] as OnFleet
+}
+
+database "Environment Variables" {
+  [Firebase Config\n(Auth Domain, DB URL, Project ID, API Key)] as EnvConfig
+}
+
+' Relationships & Flows
+UserChannels --> NextFrontend : Task Request
+FrontendForm --> NextFrontend : Task Request
+NextFrontend --> SessionHandler : Authenticated User Object / Absent User
+
+SessionHandler --> LoginAPI : POST /api/login (JSON, token)
+SessionHandler --> LogoutAPI : POST /api/logout
+
+LoginAPI --> SessionStore : Store Decoded Token & Session
+LoginAPI --> FirebaseAuth : Verify Firebase ID Token
+EnvConfig --> LoginAPI : Runtime Config Values
+
+NextFrontend --> Middleware : Task Request Data (CI-003)
+Middleware --> TaskHandling : Eligible Request (CI-004)
+TaskHandling --> OnFleet : Create Task (SI-005)
+
+@enduml

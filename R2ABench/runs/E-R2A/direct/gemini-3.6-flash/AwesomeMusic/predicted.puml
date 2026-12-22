@@ -1,0 +1,89 @@
+@startuml
+skinparam componentStyle uml2
+skinparam backgroundColor white
+skinparam packageStyle rectangle
+
+title AwesomeMusic Architecture Diagram
+
+actor "User / Composer" as Client
+
+package "Client Layer" {
+    [Web Browser] as UI
+}
+
+package "Ingress & Edge Layer (Ubuntu 18.04 LTS)" {
+    component "Nginx 1.19.8\n(Reverse Proxy & Load Balancer)" as Nginx
+}
+
+package "Web Frontend" {
+    component "Web Application\n(HTML5, CSS, JS, Bootstrap)" as WebFrontend
+}
+
+package "Web Backend (Golang & Gin Framework)" {
+    component "User & Auth Management\n(Registration, Login, Follows)" as UserMgr
+    component "Score Content Management\n(Upload, Download, Search, Favorites)" as ScoreMgr
+    component "Hot Charts & Recommendation Portal" as RecPortal
+    component "Task Scheduler & Coordinator" as TaskScheduler
+}
+
+package "Messaging & Configuration" {
+    queue "RabbitMQ 3.8.14\n(Task Queue)" as MQ
+    component "etcd 3.4.15\n(Service Coordination & Config)" as Etcd
+}
+
+package "Algorithm Service Subsystem" {
+    package "Online Processing" {
+        component "Online Score Generation Engine\n(MIDI<->ABC Converter, 5-Track Seed Extractor)" as OnlineGen
+    }
+    
+    package "Offline / Batch Processing" {
+        component "Model Training Service\n(Daily GPT-2 Fine-Tuning)" as OfflineTrainer
+        component "Classification & Recommendation Engine\n(LSTM Score Representation & Cosine Similarity)" as OfflineClassifier
+    }
+}
+
+package "Data & Storage Layer (3 Replicas)" {
+    database "Relational Database\n(User Data, Favorites, Follows, Task Status, Logs, Hot Charts)" as RelationalDB
+    database "Apache Hadoop 3.2.2 (HDFS)\n(MIDI Files, ABC Scores, GPT-2 Model Parameters)" as HDFS
+}
+
+' External to Client
+Client --> UI : HTTPS
+
+' Client to Ingress
+UI --> Nginx : HTTPS / TCP
+
+' Nginx Routing
+Nginx --> WebFrontend : Static Web Content
+Nginx --> UserMgr : API Requests
+Nginx --> ScoreMgr : API Requests
+Nginx --> RecPortal : API Requests
+
+' Backend Service Interactions
+UserMgr --> RelationalDB : CRUD Account & Follow Data
+ScoreMgr --> RelationalDB : Score Metadata & Favorite Records
+ScoreMgr --> HDFS : Store/Retrieve MIDI & ABC Files
+
+RecPortal --> RelationalDB : Query Hot Charts & User Recommendations
+
+TaskScheduler --> Etcd : Service Discovery & Coordination
+TaskScheduler --> MQ : Push Generation Tasks (User Triggered)
+TaskScheduler --> MQ : Push Daily Tasks (02:00 Schedule: Training, Classification, Rec)
+TaskScheduler ..> RelationalDB : Read/Write Task Metadata & Logs
+
+' Queue to Algorithm Service
+MQ --> OnlineGen : Consume Generation Workload
+MQ --> OfflineTrainer : Consume Daily Training Workload
+MQ --> OfflineClassifier : Consume Classification & Rec Workload
+
+' Algorithm Service Storage Operations & Callbacks
+OnlineGen --> HDFS : Read Seed/Model, Write Generated MIDI
+OnlineGen --> RelationalDB : Task Status & Fallback Notification
+
+OfflineTrainer --> HDFS : Read Playlist ABCs, Update GPT-2 Model Params
+OfflineTrainer --> RelationalDB : Log Training Exception / Status
+
+OfflineClassifier --> HDFS : Read Scores
+OfflineClassifier --> RelationalDB : Update Score Labels, Similarities, Hot Charts
+
+@enduml

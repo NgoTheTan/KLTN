@@ -1,0 +1,63 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Data Engineer" as Engineer
+
+rectangle "Docker Compose Environment" {
+    database "PostgreSQL 9.6\n(Port: 5432)" as Postgres
+    
+    rectangle "Airflow\n(Port: 8282)" as Airflow {
+        component "Airflow Webserver / Scheduler\n(LocalExecutor, pyspark)" as AirflowCore
+        component "SparkSubmitOperator" as SparkSubmit
+    }
+    
+    rectangle "Spark Standalone Cluster" as SparkCluster {
+        component "Spark Master\n(Port: 8181, 7077)" as SparkMaster
+        component "Spark Worker 1" as SparkWorker1
+        component "Spark Worker 2" as SparkWorker2
+        component "Spark Worker 3" as SparkWorker3
+        component "Extensible Workers" as SparkWorkerN
+    }
+    
+    rectangle "Jupyter / PySpark\n(Port: 8888, UI: 4040-4080)" as Jupyter {
+        component "Jupyter Notebook Workspace" as JupyterWorkspace
+    }
+
+    folder "Shared Mounted Volumes" as Storage {
+        folder "DAG Directory" as DirDAG
+        folder "Spark Application Files" as DirApps
+        folder "Notebook Directory" as DirNotebooks
+        folder "Input Data / libsvm" as DirData
+    }
+}
+
+Engineer --> AirflowCore : "Access Web UI (8282)"
+Engineer --> JupyterWorkspace : "Access Notebook UI (8888)"
+Engineer --> SparkMaster : "Inspect Master UI (8181)"
+Engineer --> Postgres : "Access Database (5432)"
+
+AirflowCore --> Postgres : "Metadata Persistence (CI-001)"
+AirflowCore --> SparkSubmit : "Executes DAGs"
+SparkSubmit --> SparkMaster : "Submit Job spark://spark:7077 (CI-002)"
+
+SparkMaster --> SparkWorker1 : "Dispatch Work"
+SparkMaster --> SparkWorker2 : "Dispatch Work"
+SparkMaster --> SparkWorker3 : "Dispatch Work"
+SparkMaster --> SparkWorkerN : "Dispatch Work"
+
+JupyterWorkspace --> SparkMaster : "Interactive PySpark Workloads"
+
+AirflowCore ..> DirDAG : "Load DAGs"
+AirflowCore ..> DirApps : "Read Application Files"
+SparkMaster ..> DirApps : "Execute Spark Apps"
+SparkWorker1 ..> DirApps : "Execute Spark Apps"
+SparkWorker2 ..> DirApps : "Execute Spark Apps"
+SparkWorker3 ..> DirApps : "Execute Spark Apps"
+JupyterWorkspace ..> DirNotebooks : "Persist/Access Notebooks"
+JupyterWorkspace ..> DirData : "Read Input Data / libsvm"
+SparkWorker1 ..> DirData : "Read Input Data / libsvm"
+SparkWorker2 ..> DirData : "Read Input Data / libsvm"
+SparkWorker3 ..> DirData : "Read Input Data / libsvm"
+
+@enduml

@@ -1,0 +1,116 @@
+@startuml
+skinparam componentStyle uml2
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+skinparam rectangleBorderThickness 1.2
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+
+title Deep Learning Model Sharing Platform - System Architecture Diagram
+
+' Actors
+actor "General User" as User
+actor "Administrator" as Admin
+
+' Presentation Layer / Client
+package "Client Layer (Modern Browsers)" as ClientLayer {
+    component "Vue + TypeScript SPA" as SPA {
+        portin "Web UI" as WebPort
+        component "Auth & Profile Views" as UI_Auth
+        component "Q&A Community Views" as UI_QA
+        component "Blog & Comment Views" as UI_Blog
+        component "Model & Market Views" as UI_Model
+        component "Dataset Views" as UI_Dataset
+        component "Admin Governance Views" as UI_Admin
+    }
+}
+
+' Backend / Application Layer
+package "Backend Application Server (Spring Boot)" as AppLayer {
+    component "Security & Access Controller" as SecCtrl
+    
+    package "Core Business Services" as Services {
+        component "Account & Follow Service" as UserSvc
+        component "Q&A Management Service" as QASvc
+        component "Blog Management Service" as BlogSvc
+        component "Dataset Service" as DatasetSvc
+        component "Model & Commerce Service" as ModelSvc
+        component "Online Invocation Engine" as InvocationSvc
+        component "Recommendation Engine" as RecoSvc
+        component "Governance & Moderation Service" as AdminSvc
+    }
+}
+
+' Deep Learning Execution Runtime
+node "Deep Learning Compute Environment" as ComputeEnv {
+    component "Model Execution Worker\n(x86-64 / ARM)" as ModelRuntime
+}
+
+' Data & Storage Layer
+package "Persistence & Storage Layer" as DataLayer {
+    database "MySQL Database" as MySQL {
+        frame "Data Schemas" {
+            [User Accounts & Follows]
+            [Q&A & Blog Posts]
+            [Orders & Transactions]
+            [Model & Dataset Metadata]
+            [Browsing History]
+            [Audit & Moderation Logs]
+        }
+    }
+    
+    storage "Artifact File Storage" as FileStorage {
+        folder "Trained Model Files" as ModelFiles
+        folder "Dataset Archives" as DatasetFiles
+    }
+}
+
+' User Interactions
+User --> WebPort : HTTPS / UI Operations
+Admin --> WebPort : HTTPS / Governance Operations
+
+' UI Components Routing through Security
+SPA --> SecCtrl : REST API (JSON / Multipart)
+
+' Controller Dispatching to Services
+SecCtrl --> UserSvc
+SecCtrl --> QASvc
+SecCtrl --> BlogSvc
+SecCtrl --> DatasetSvc
+SecCtrl --> ModelSvc
+SecCtrl --> InvocationSvc
+SecCtrl --> RecoSvc
+SecCtrl --> AdminSvc
+
+' Inter-Service Interactions
+RecoSvc ..> ModelSvc : Query Catalog
+InvocationSvc ..> ModelSvc : Fetch Model Metadata
+InvocationSvc ..> DatasetSvc : Fetch Target Dataset
+AdminSvc ..> UserSvc : Account Cancellation
+AdminSvc ..> QASvc : Delete Illegal Q&A
+AdminSvc ..> BlogSvc : Delete Illegal Blogs
+AdminSvc ..> ModelSvc : Delete Illegal Models
+AdminSvc ..> DatasetSvc : Delete Illegal Datasets
+
+' Online Invocation / Compute
+InvocationSvc --> ModelRuntime : Dispatch Job & Input Dataset
+ModelRuntime --> InvocationSvc : Return Execution Result
+
+' Data Access Relationships
+UserSvc --> MySQL : CRUD Users & Follows
+QASvc --> MySQL : CRUD Questions & Answers
+BlogSvc --> MySQL : CRUD Blogs & Comments
+ModelSvc --> MySQL : CRUD Model Records & Sales
+RecoSvc --> MySQL : Read History & Profile Traits
+AdminSvc --> MySQL : Moderation Updates & Deletions
+DatasetSvc --> MySQL : CRUD Dataset Metadata
+
+' Storage / File Access
+ModelSvc --> ModelFiles : Store & Download Models
+DatasetSvc --> DatasetFiles : Store & Download Datasets
+ModelRuntime ..> ModelFiles : Load Model Artifacts
+ModelRuntime ..> DatasetFiles : Read Input Data
+
+@enduml

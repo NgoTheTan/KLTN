@@ -1,0 +1,96 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+
+actor "Guest / Registered User\n(Customer / Seller)" as User
+actor "Platform Administrator" as Admin
+
+package "Presentation Layer" {
+    package "Client: WeChat Mini Program (WeChat 8.0+ / Android 5.0+)" {
+        component [Product Browsing Interface\n(Popular Products / Categories)] as BrowsingUI
+        component [Product Detail Interface] as ProductDetailUI
+        component [Order Management Interface\n(Create / Remark / Confirm / Cancel)] as UserOrderUI
+        component [Personal Center Interface\n(Favorites / Order Records)] as PersonalCenterUI
+    }
+
+    package "Client: Administration Backend" {
+        component [Admin Product Management Interface] as AdminProductUI
+        component [Admin Order Management Interface] as AdminOrderUI
+        component [Admin User Management Interface] as AdminUserUI
+    }
+}
+
+package "Business Layer" {
+    component [Security & Gatekeeper Module\n(Auth, Bot Detection, Input Validation, Privacy Review)] as SecurityModule
+    component [User & Permission Management Service] as UserService
+    component [Product Management Service\n(Errand / Second-hand / Category / Popularity)] as ProductService
+    component [Order Management Service\n(Lifecycle, Remarks, Status)] as OrderService
+    component [Personal Center & Favorites Service] as FavoriteService
+    component [Observability & Audit Log Service] as LogMonitorService
+}
+
+package "Data Layer (Data Access)" {
+    component [User Data Access (DAO)] as UserDAO
+    component [Product & Tag Data Access (DAO)] as ProductDAO
+    component [Order Data Access (DAO)] as OrderDAO
+    component [Favorite Data Access (DAO)] as FavoriteDAO
+    component [Admin Log Data Access (DAO)] as LogDAO
+}
+
+package "Data Entity Layer (Database / Storage)" {
+    database "Main Relational Database" {
+        folder "User & Permission Data (DR-001)" as UserData
+        folder "Product & Category Data (DR-002, DR-003)" as ProductData
+        folder "Order Data (DR-004)" as OrderData
+        folder "Favorite Data (DR-005)" as FavoriteData
+        folder "Admin Log Data (DR-006)" as LogData
+    }
+    
+    database "Monitoring & Metrics Data (DR-007)" as MetricsDB
+}
+
+' Relationships: Actors to Presentation Layer
+User --> BrowsingUI
+User --> ProductDetailUI
+User --> UserOrderUI
+User --> PersonalCenterUI
+
+Admin --> AdminProductUI
+Admin --> AdminOrderUI
+Admin --> AdminUserUI
+
+' Presentation Layer to Business Layer (via Security/Auth Gatekeeper)
+BrowsingUI --> SecurityModule
+ProductDetailUI --> SecurityModule
+UserOrderUI --> SecurityModule
+PersonalCenterUI --> SecurityModule
+
+AdminProductUI --> SecurityModule
+AdminOrderUI --> SecurityModule
+AdminUserUI --> SecurityModule
+
+' Security Module routes to Business Services
+SecurityModule --> UserService
+SecurityModule --> ProductService
+SecurityModule --> OrderService
+SecurityModule --> FavoriteService
+SecurityModule --> LogMonitorService
+
+' Business Layer to Data Layer
+UserService --> UserDAO
+ProductService --> ProductDAO
+OrderService --> OrderDAO
+FavoriteService --> FavoriteDAO
+LogMonitorService --> LogDAO
+LogMonitorService --> MetricsDB
+
+' Data Layer to Data Entity Layer
+UserDAO --> UserData
+ProductDAO --> ProductData
+OrderDAO --> OrderData
+FavoriteDAO --> FavoriteData
+LogDAO --> LogData
+
+@enduml

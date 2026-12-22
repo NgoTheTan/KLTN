@@ -1,0 +1,196 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam roundCorner 8
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+skinparam rectangle {
+    BorderColor #4B5563
+    BackgroundColor #F9FAFB
+    FontColor #1F2937
+}
+
+skinparam component {
+    BorderColor #2563EB
+    BackgroundColor #EFF6FF
+    FontColor #1E3A8A
+}
+
+skinparam database {
+    BorderColor #059669
+    BackgroundColor #ECFDF5
+    FontColor #064E3B
+}
+
+skinparam actor {
+    BorderColor #4B5563
+    BackgroundColor #E5E7EB
+    FontColor #111827
+}
+
+skinparam cloud {
+    BorderColor #D97706
+    BackgroundColor #FFFBEB
+    FontColor #78350F
+}
+
+top to bottom direction
+
+' ========================================================
+' USER ACTORS
+' ========================================================
+package "User Actors" {
+    actor "Student User" as Student
+    actor "Enterprise-Certified Student" as EntStudent
+    actor "Mentor User" as Mentor
+    actor "Administrator" as Admin
+}
+
+' ========================================================
+' CLIENT PRESENTATION TIER
+' ========================================================
+package "Presentation Tier (Cross-Platform Clients)" {
+    component "Student & Mentor Mobile Client\n(Android / iOS / WeChat H5)" as MobileClient
+    component "Desktop Web Portal\n(Chrome / Firefox / Edge)" as WebClient
+    component "Admin Management Portal\n(Web-based Admin Dashboard)" as AdminClient
+}
+
+Student --> MobileClient
+Student --> WebClient
+EntStudent --> MobileClient
+EntStudent --> WebClient
+Mentor --> WebClient
+Mentor --> MobileClient
+Admin --> AdminClient
+
+' ========================================================
+' API GATEWAY & SECURITY TIER
+' ========================================================
+package "Edge & API Gateway Tier" {
+    component "API Gateway & Security Controller" as Gateway {
+        component "Traffic Rate Limiter &\nAbuse Prevention (NFR-005)" as RateLimiter
+        component "Authentication & RBAC Filter\n(Session & Token Auth)" as AuthFilter
+        component "SSL/TLS Encryption &\nData Protection (NFR-004)" as SecurityModule
+    }
+}
+
+MobileClient --> Gateway : HTTPS / Secure API
+WebClient --> Gateway : HTTPS / Secure API
+AdminClient --> Gateway : HTTPS / Admin API
+
+' ========================================================
+' APPLICATION SERVICES TIER
+' ========================================================
+package "Core Business Services Tier" {
+
+    component "Identity & Certification Service" as IdentityService {
+        component "Campus Email Authenticator" as CampusAuth
+        component "Enterprise Qualifier" as EntQualifier
+        component "Admin Auth Validator" as AdminAuth
+    }
+
+    component "Research Project Service" as ProjectService {
+        component "Project Lifecycle & Recruitment Manager" as ProjectMgr
+        component "Application & Screening Handler" as ApplicationHandler
+        component "Mutual Evaluation Engine" as EvalEngine
+        component "Favorites Manager" as FavoriteMgr
+    }
+
+    component "Recommendation & Search Service" as SearchService {
+        component "Personalized Recommender\n(Collaborative Filtering & Tag Match)" as RecEngine
+        component "Multi-Criteria Fuzzy Search Engine" as QueryEngine
+    }
+
+    component "Profile & Resume Service" as ProfileService {
+        component "User Profile & Portfolio Integrator" as ProfileMgr
+        component "Resume File Handler & Validator\n(PDF <= 10MB)" as ResumeHandler
+        component "Two-Way Selection Access Controller" as TwoWayAccess
+    }
+
+    component "Community & Referral Service" as CommunityService {
+        component "Post Manager (Standard & Referral)" as PostMgr
+        component "Comment Engine & Moderator" as CommentMgr
+        component "Popularity Ranking Calculator\n(Time-Decay & Engagements)" as PopularityRanker
+    }
+
+    component "Communication & Notification Service" as CommService {
+        component "Encrypted Direct Chat Engine" as ChatEngine
+        component "In-Site Message Dispatcher" as MessageDispatcher
+        component "Notification & Alert Manager" as NotificationMgr
+    }
+
+    component "Audit, Review & Risk Control Service" as ReviewService {
+        component "Automated Field Validator" as AutoValidator
+        component "Manual Review Workflow (72h SLA)" as ManualReview
+        component "Content Governance & Deletion" as ContentGov
+        component "Risk-Control Log & Audit Engine" as AuditEngine
+    }
+}
+
+' ========================================================
+' PERSISTENCE & DATA STORAGE TIER
+' ========================================================
+package "Data Persistence Tier" {
+    database "Relational Database\n(Core Entities, Accounts, Projects,\nApplications, Reviews, Admin Credentials)" as MainDB
+    database "Search & Recommendation Index\n(User Tags, Project Tags, Popularity Cache)" as SearchDB
+    database "Object Storage Service\n(Encrypted Resumes <= 10MB, Static Assets)" as FileStore
+    database "Audit & Risk-Control Log Store\n(Access Logs, Behavior Trailing)" as AuditLogDB
+}
+
+' ========================================================
+' EXTERNAL SYSTEMS & SERVICES
+' ========================================================
+package "External Services" {
+    cloud "Campus Email Provider\n(Verification Code Dispatch)" as CampusMail
+    cloud "Enterprise Email Provider\n(Certification Verification)" as EnterpriseMail
+    cloud "System Notification / SMS Service" as ExternalNotifier
+}
+
+' ========================================================
+' INTERNAL ROUTING & DEPENDENCIES
+' ========================================================
+Gateway --> IdentityService
+Gateway --> ProjectService
+Gateway --> SearchService
+Gateway --> ProfileService
+Gateway --> CommunityService
+Gateway --> CommService
+Gateway --> ReviewService
+
+' Identity Connections
+IdentityService --> CampusMail : Send Campus Auth Code
+IdentityService --> EnterpriseMail : Send Enterprise Auth Code
+IdentityService --> MainDB : Read/Write User & Admin Accounts
+
+' Project Connections
+ProjectService --> MainDB : Read/Write Projects, Applications, Evals
+ProjectService --> CommService : Trigger Project Application Alerts
+ProjectService --> SearchService : Sync Project Metadata & Tags
+
+' Search & Recommendation Connections
+SearchService --> MainDB : Extract Historical Behavior & Evals
+SearchService --> SearchDB : Query Indexes & Cache Results
+
+' Profile Connections
+ProfileService --> FileStore : Upload / Download Resumes (PDF <= 10MB)
+ProfileService --> MainDB : Query Student & Mentor Data
+ProfileService --> TwoWayAccess : Enforce Mentor-Student Visibility
+
+' Community Connections
+CommunityService --> MainDB : Read/Write Posts, Comments, Likes
+CommunityService --> SearchDB : Update Popularity Indicators
+CommunityService --> IdentityService : Validate Enterprise Permissions
+
+' Communication Connections
+CommService --> MainDB : Save Encrypted Chat & Message History
+CommService --> ExternalNotifier : Dispatch Outgoing Notifications / Push
+
+' Review & Audit Connections
+ReviewService --> MainDB : Update Certification & Content Status
+ReviewService --> AuditLogDB : Ingest Risk-Control & Behavioral Logs
+ReviewService --> CommService : Push Review Feedback Notifications
+ReviewService --> CommunityService : Delete Violating Posts/Comments
+
+@enduml

@@ -1,0 +1,88 @@
+@startuml
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam monochrome false
+
+title ReTool System Architecture Diagram
+
+' Actor Definitions
+actor "System Administrator" as Admin
+actor "Project Manager / Leader" as PM
+actor "Project Member / System User" as Member
+
+' Client Environment
+node "Client Environment\n(Windows 10 / Google Chrome >= 81.0)" {
+    package "Vue.js Web Client Application" as ClientApp {
+        component "User & Auth Management UI" as UserUI
+        component "Project & Member Management UI" as ProjectUI
+        component "Requirements Management UI\n(Item Tree & Tracing)" as ReqUI
+        component "Requirement Analysis UI" as AnalysisUI
+    }
+}
+
+' Local Server Deployment
+node "Local Host Machine" {
+    component "API Gateway" as Gateway
+
+    package "Local Microservices (Flask)" {
+        component "User Management Service" as UserService
+        component "Project Management Service" as ProjectService
+        component "Requirements Management Service" as ReqService
+    }
+}
+
+' High Performance Remote Server Environment
+node "Remote Server Environment\n(AWS EC2 t2.xlarge / Amazon Linux 2)" {
+    package "Algorithm Microservice (Flask / PyTorch)" as AlgoPackage {
+        component "Requirement Itemization Service" as ItemizationEngine
+        component "NLP Requirement Structuring Service" as StructuringEngine
+        component "Word2Vec Common Requirement Detector" as CommonReqEngine
+        component "Conflict Detection & Association Engine" as ConflictEngine
+    }
+}
+
+' Database Tier
+database "MongoDB Database System" as DB {
+    folder "User Data\n(Accounts, System Roles, Privacy)" as UserData
+    folder "Project Data\n(Projects, Member Mapping, Baseline Nodes)" as ProjectData
+    folder "Requirements Data\n(Requirement Items, Trees, Forward Traces)" as ReqData
+    folder "Analysis Results\n(Structured Items, Conflicts, Associations)" as AnalysisData
+    folder "System & Audit Logs" as LogData
+}
+
+' User Interaction Links
+Admin --> UserUI : User Admin / System Roles / Reset Password
+PM --> ProjectUI : Manage Projects, Members & Baselines
+PM --> ReqUI : Create/Edit/Move Requirements & Tracing
+PM --> AnalysisUI : Execute Requirement Analysis & Word Import
+Member --> UserUI : Register / Login / Password Mod
+Member --> ReqUI : View Tree, Content & Trace Info
+
+' Client to Gateway Communication
+ClientApp --> Gateway : HTTPS / Web Requests
+
+' Gateway Request Routing
+Gateway --> UserService : Routing Auth & User Calls
+Gateway --> ProjectService : Routing Project & Baseline Calls
+Gateway --> ReqService : Routing Requirements Operations
+
+' Microservices Data Access
+UserService --> UserData : CRUD Operations
+UserService --> LogData : Write User Action Logs
+ProjectService --> ProjectData : CRUD Operations
+ProjectService --> LogData : Write Project Logs
+ReqService --> ReqData : CRUD Operations
+ReqService --> LogData : Write Req Logs
+
+' Service to Algorithm Service Communication
+ReqService --> ItemizationEngine : Document Itemization Request (Word)
+ReqService --> StructuringEngine : Structuring Analysis Request
+ReqService --> CommonReqEngine : Common Requirement Detection
+ReqService --> ConflictEngine : Conflict & Association Analysis
+
+' Algorithm Service Data Operations
+AlgoPackage --> ReqData : Read Requirement Content
+AlgoPackage --> AnalysisData : Write Analysis & Structuring Results
+
+@enduml

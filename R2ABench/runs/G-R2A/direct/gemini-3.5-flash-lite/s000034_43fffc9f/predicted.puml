@@ -1,0 +1,53 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Python Application Developer / HPC User" as User
+
+package "torc_py Library (`torc` package)" {
+    [API Interface Module\n(submit, wait, map, as_completed, spmd)] as API
+    [Lifecycle Management\n(start, init, launch, shutdown)] as Lifecycle
+    [Runtime Query\n(worker_id, num_workers, node_id, num_nodes)] as Query
+    
+    package "Task & Execution Engine" {
+        [Task Scheduler\n(Cyclic qid=-1 & Directed qid)] as Scheduler
+        [Worker Queues\n(Local Execution Queues)] as Queues
+        [Task Stealing Engine\n(Inter-process Stealing)] as Stealing
+        [Worker Threads\n(Python Multithreading)] as Workers
+        [Callback Manager\n(Parent Completion Handlers)] as Callbacks
+    }
+
+    package "Communication & Environment Layer" {
+        [Internal MPI Interface\n(mpi4py)] as InternalMPI
+        [SPMD Execution Engine\n(Application MPI routines)] as SPMD
+        [Configuration Manager\n(Environment Variables: TORC_WORKERS,\nTORC_STEALING, Yield times)] as Config
+    }
+}
+
+package "External Runtime & Dependencies" {
+    [MPI Runtime / mpi4py] as MPIRuntime
+    [Optional Packages\n(numpy, cma, h5py, pillow)] as OptionalPkgs
+}
+
+User --> API : Python APIs\n(submit, wait, map, etc.)
+User --> Lifecycle : setup APIs\n(start, init, shutdown)
+User --> Query : query APIs
+
+API --> Scheduler : queues tasks
+Scheduler --> Queues : assigns tasks (cyclic / directed)
+Queues --> Workers : executes tasks
+Workers --> Callbacks : triggers on completion
+
+Stealing --> Queues : steals tasks across processes
+Stealing .down.> InternalMPI : uses MPI communication
+
+InternalMPI --> MPIRuntime
+SPMD --> MPIRuntime : application-level MPI routines
+
+Config --> Scheduler : configures worker threads & stealing
+Config --> Workers : configures yield times
+
+API --> SPMD : spmd execution
+API --> OptionalPkgs : used in examples (preprocessing, optimization)
+
+@enduml

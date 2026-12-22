@@ -1,0 +1,64 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam NodeBackgroundColor #FFFFFF
+skinparam DatabaseBackgroundColor #FFFFFF
+skinparam ComponentBackgroundColor #FFFFFF
+
+title Bunny Code System Architecture Diagram
+
+node "Client Environment" {
+    [Vue Browser Frontend] as Frontend
+}
+
+node "Deployment & Delivery" {
+    [Nginx Reverse Proxy] as Nginx
+}
+
+node "Backend Server Runtime" {
+    component "Node.js / Express Backend" as Backend {
+        [REST API Controller] as REST
+        [Socket.IO Gateway] as SocketIO
+        [JWT Authentication Module] as AuthModule
+        [Workspace & Battle Coordinator] as Coordinator
+    }
+}
+
+node "Execution Sandbox" {
+    [Docker Sandbox Environment] as Sandbox
+}
+
+database "MySQL Database" as MySQL {
+    [Relational Data\n(Users, Projects, Versions, Battles)]
+}
+
+database "InfluxDB" as InfluxDB {
+    [Time-Series Data\n(Coding-Process Records)]
+}
+
+database "Redis Cache" as Redis {
+    [Live Workspace Mappings &\nBattle State / Temporary Invitations]
+}
+
+cloud "External Infrastructure" {
+    [S3-Compatible Object Storage] as ObjectStorage
+    [CDN Distribution] as CDN
+}
+
+Frontend --> Nginx : HTTP / HTTPS & WebSocket
+Nginx --> REST : REST API Requests
+Nginx --> SocketIO : Socket.IO Connections
+
+REST --> AuthModule : Validates Token
+REST --> MySQL : CRUD Projects, Versions, Users
+REST --> Sandbox : Execute Code
+REST --> ObjectStorage : Upload Files
+SocketIO --> Coordinator : Manage Workspaces & Battles
+
+Coordinator --> Redis : Check Readiness & Cache State
+Coordinator --> InfluxDB : Store & Query Replay Records
+Coordinator --> MySQL : Persist Battle / Project Records
+
+ObjectStorage --> CDN : Distribute Assets & Archives
+CDN --> Frontend : Deliver Static Assets & Downloadable URLs
+
+@enduml

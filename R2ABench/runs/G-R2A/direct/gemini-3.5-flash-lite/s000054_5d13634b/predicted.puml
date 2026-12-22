@@ -1,0 +1,41 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+
+actor "Owner" as owner
+actor "Controller" as controller
+
+node "Ethereum Network" {
+    rectangle "Owner Address" as ownerAddr {
+        component "Gas Tank\n(Gas-payment ETH)" as gasTank
+    }
+
+    rectangle "Consumer Contract Wallet" as wallet {
+        component "ETH & ERC20 Asset Storage" as assets
+    }
+
+    rectangle "Supporting Contracts" {
+        component "Token Whitelist" as whitelist
+        component "Oracle / Licence" as oracle
+        component "Controller Contract" as ctrlContract
+    }
+
+    rectangle "ENS (Ethereum Name Service)" as ens
+}
+
+node "Go Application / Integrator" as goApp {
+    component "Generated Go Bindings\n(Call / Transact / Transfer)" as bindings
+}
+
+owner --> ownerAddr : Controls
+ownerAddr --> wallet : Owns contracts
+gasTank -[hidden]-> wallet
+
+bindings --> ethNetwork : Interacts with
+wallet ..> ens : Resolves addresses through
+ctrlContract --> bindings : Generates
+whitelist --> wallet : Whitelist rules & exchange rates
+oracle --> wallet : Exchange-rate data
+ctrlContract --> controller : Participates in operations
+
+@enduml

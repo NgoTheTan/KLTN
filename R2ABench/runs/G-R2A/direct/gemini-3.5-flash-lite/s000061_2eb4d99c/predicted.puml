@@ -1,0 +1,56 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+
+actor "Administrator / Operator" as Admin
+actor "API Client" as Client
+actor "AWS CloudFormation" as CF
+
+node "AWS Cloud Environment" {
+    node "Web Management Console" as Console {
+        [Static Web Assets]
+    }
+
+    node "API Gateway (Regional REST API, stage: prod)" as APIGateway {
+        [REST Endpoints\n(GET, POST, PUT, DELETE, OPTIONS)]
+        [CORS & Request Validation]
+    }
+
+    node "AWS Lambda Services" {
+        [Simulator Management Service]
+        [Custom Resource Handler]
+        [Device Simulation Execution Engine]
+    }
+
+    database "Amazon DynamoDB" as DynamoDB {
+        [Simulation & Device State]
+    }
+
+    database "Amazon S3" as S3 {
+        [Route Data (ROUTE_BUCKET)]
+    }
+
+    node "AWS Step Functions" as StepFunctions {
+        [Simulation Orchestration]
+    }
+
+    node "AWS IoT Core" as AWSIoT {
+        [IoT Topics]
+    }
+}
+
+Admin --> Console : Manages simulations & device types
+Client --> APIGateway : Invokes REST APIs
+CF --> [Custom Resource Handler] : Custom-resource events
+
+Console --> APIGateway : HTTP Requests
+APIGateway --> [Simulator Management Service] : Validated API Calls
+
+[Simulator Management Service] --> DynamoDB : Persistence
+[Simulator Management Service] --> StepFunctions : Orchestrates Simulations
+
+[Device Simulation Execution Engine] --> S3 : Retrieves route JSON (ROUTE_BUCKET)
+[Device Simulation Execution Engine] --> AWSIoT : Publishes simulated device messages
+[Custom Resource Handler] --> CF : Constructs response body
+
+@enduml

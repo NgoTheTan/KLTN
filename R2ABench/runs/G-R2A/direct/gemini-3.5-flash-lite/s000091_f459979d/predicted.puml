@@ -1,0 +1,33 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam DefaultTextAlignment center
+skinparam NodeBackgroundColor #F8F9FA
+skinparam NodeBorderColor #333333
+skinparam DatabaseBackgroundColor #E9ECEF
+skinparam DatabaseBorderColor #333333
+skinparam ComponentBackgroundColor #F1F3F5
+skinparam ComponentBorderColor #333333
+
+title System Architecture Diagram (s000091_f459979d)
+
+actor "Authenticated API Client" as Client
+
+node "Java Backend Environment" {
+    component "Spring HTTP Controller\n(User API)" as UserAPI
+    component "JwtUtility /\nAuth Service" as AuthService
+    component "User Service" as UserService
+    component "Blockchain Integration Service\n(Web3j / Contract Wrapper)" as BlockchainService
+    component "LwM2M / Leshan Service\n(Node JSON Deserializer)" as LwM2MService
+}
+
+database "Ethereum-Compatible\nBlockchain Node" as BlockchainNode
+
+Client --> UserAPI : HTTP Request\n(with Authorization header)
+UserAPI --> AuthService : Validate Token\n(JwtUtility.isValidToken)
+UserAPI --> UserService : Add / Retrieve User\n(if authorized)
+
+BlockchainService --> BlockchainNode : Web3j HTTP Transport\n(Smart Contract Calls:\nadd client, get client, get all)
+
+LwM2MService --> LwM2MService : Parse & Validate JSON\n(Typed Node / Instance Structures)
+
+@enduml

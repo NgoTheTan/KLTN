@@ -1,0 +1,28 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Player / Browser User" as User
+
+package "Browser Client (Three.js)" {
+  component "Game Client" as Client
+  component "WebSocket Client" as WSClient
+}
+
+package "Web & Static Assets Infrastructure" {
+  component "Web Server" as WebServer
+}
+
+package "Erlang/OTP Game Server Infrastructure" {
+  component "Master Game Server" as MasterServer
+  component "Replica / Slave Server" as ReplicaServer
+}
+
+User --> Client : Interacts (Room Create/Join)
+Client --> WebServer : Retrieves static assets (HTML, CSS, JS) via HTTP
+Client --> WSClient : Manages game state & scene
+WSClient --> MasterServer : WebSocket over HTTP ([event, data])
+MasterServer --> WSClient : WebSocket over HTTP ([action, data?])
+MasterServer .> ReplicaServer : Fault tolerance replication (Erlang/OTP)
+
+@enduml

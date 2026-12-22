@@ -1,0 +1,110 @@
+@startuml
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+skinparam rectangleBorderThickness 1.2
+skinparam databaseBorderThickness 1.2
+skinparam componentBorderThickness 1.2
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam roundCorner 8
+skinparam linetype ortho
+
+skinparam rectangle {
+    BackgroundColor<<UserLayer>> #F8F9FA
+    BorderColor<<UserLayer>> #6C757D
+    BackgroundColor<<ClientLayer>> #E3F2FD
+    BorderColor<<ClientLayer>> #1976D2
+    BackgroundColor<<SecurityLayer>> #FFF3E0
+    BorderColor<<SecurityLayer>> #F57C00
+    BackgroundColor<<AppLayer>> #E8F5E9
+    BorderColor<<AppLayer>> #388E3C
+    BackgroundColor<<AlgoLayer>> #EDE7F6
+    BorderColor<<AlgoLayer>> #512DA8
+    BackgroundColor<<DataLayer>> #ECEFF1
+    BorderColor<<DataLayer>> #455A64
+    BackgroundColor<<ExternalLayer>> #FCE4EC
+    BorderColor<<ExternalLayer>> #C2185B
+}
+
+rectangle "User Layer" <<UserLayer>> {
+    actor "Epidemiological Form Filler" as UserFiller
+    actor "Epidemiological Analyst" as UserAnalyst
+}
+
+rectangle "Presentation Layer (Web Application Client)" <<ClientLayer>> {
+    component "Epidemiological Reporting View\n(Entry Forms, Prompt Assistant,\nLocation Confirmation)" as UI_Reporting
+    component "Case Management View\n(List, Search by Name,\nFilter by Gender, Sort by Age)" as UI_CaseMgmt
+    component "Individual Case Analysis View\n(Itinerary Path Display,\nSpatio-Temporal Association,\nRelationship Graph Display)" as UI_Individual
+    component "Overall Analysis & Statistics View\n(Regional Flow Map, Case Clustering,\nHeat Map, Climate & Distribution Charts)" as UI_Overall
+}
+
+rectangle "Gateway & Edge Protection Layer" <<SecurityLayer>> {
+    component "API Gateway & Security Control" as APIGateway
+    component "PII Request Encryption Handler\n(NFR-004, C-004)" as SecEncryption
+    component "IP Cooldown & Rate Limiter\n(NFR-005, C-004)" as SecRateLimit
+}
+
+rectangle "Core Application Services Layer" <<AppLayer>> {
+    component "Case Investigation Service\n(Intake, Update, Prompt Finder)" as Svc_Investigation
+    component "Case Management Service\n(Query, Search, Sort, Filter,\nCompletion Tracking)" as Svc_CaseMgmt
+    component "Itinerary & Association Service\n(Spatio-Temporal Threshold Matcher,\nCo-occurrence Detector)" as Svc_Association
+    component "Data Quality Checker\n(Prerequisite Check for Analysis;\nError & Management Prompts)" as Svc_Quality
+    component "Outbreak Statistics Aggregator\n(Age, Occupation, Transport,\nClimate Trends & Heat Maps)" as Svc_Stats
+}
+
+rectangle "Algorithm & Analysis Module" <<AlgoLayer>> {
+    component "Regional Flow & Risk Engine\n(Mobility & Risk Level Calculation)" as Algo_Flow
+    component "Case Clustering Engine\n(Threshold & Rule Clustering)" as Algo_Cluster
+    component "Relationship Graph Generator\n(Central Node Transmission Chain)" as Algo_Graph
+}
+
+rectangle "External & Support Services" <<ExternalLayer>> {
+    component "Geographic / Map Service\n(Location Display, Trajectory Rendering,\nCandidate Address Visualizer)" as Ext_Map
+}
+
+rectangle "Data Persistence Layer" <<DataLayer>> {
+    database "Primary Database\n(Cases, Disease Data, Itineraries,\nImported Cases, Associations)" as DB_Primary
+    database "Standby / Backup Database\n(<= 20 Min Failover Switching)" as DB_Standby
+}
+
+UserFiller --> UI_Reporting : Uses
+UserFiller --> UI_CaseMgmt : Uses
+UserAnalyst --> UI_CaseMgmt : Uses
+UserAnalyst --> UI_Individual : Uses
+UserAnalyst --> UI_Overall : Uses
+
+UI_Reporting --> APIGateway : HTTP Requests
+UI_CaseMgmt --> APIGateway : HTTP Requests
+UI_Individual --> APIGateway : HTTP Requests
+UI_Overall --> APIGateway : HTTP Requests
+
+UI_Reporting ..> Ext_Map : Address Confirmation
+UI_Individual ..> Ext_Map : Path & Map Visualization
+UI_Overall ..> Ext_Map : Heat Map / Geographic Plots
+
+APIGateway --> SecRateLimit : Enforces IP Limits
+APIGateway --> SecEncryption : Decrypts/Encrypts PII
+
+APIGateway --> Svc_Investigation
+APIGateway --> Svc_CaseMgmt
+APIGateway --> Svc_Association
+APIGateway --> Svc_Stats
+APIGateway --> Svc_Quality
+
+Svc_Investigation --> DB_Primary : Read/Write Cases & Paths
+Svc_CaseMgmt --> DB_Primary : Query, Sort, Filter
+Svc_Association --> DB_Primary : Retrieve Trajectories & Cases
+Svc_Stats --> DB_Primary : Aggregate Outbreak Data
+Svc_Quality --> DB_Primary : Verify Completeness
+
+Svc_Quality --> Algo_Flow : Dispatches Validated Data
+Svc_Quality --> Algo_Cluster : Dispatches Validated Data
+Svc_Association --> Algo_Graph : Provides Association Entries
+
+Algo_Flow --> UI_Overall : Flow Map Data
+Algo_Cluster --> UI_Overall : Clustering Graph Data
+Algo_Graph --> UI_Individual : Graph Structure Data
+
+DB_Primary .right.> DB_Standby : Replication / Failover Sync
+
+@enduml

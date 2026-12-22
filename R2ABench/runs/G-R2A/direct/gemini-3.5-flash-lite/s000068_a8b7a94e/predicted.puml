@@ -1,0 +1,44 @@
+@startuml
+skinparam DefaultTextAlignment center
+skinparam ArrowColor #222222
+skinparam ActorBackgroundColor #E1F5FE
+skinparam RectangleBackgroundColor #FAFAFA
+skinparam NodeBackgroundColor #FFFFFF
+skinparam ComponentBackgroundColor #FFF9C4
+
+left to right direction
+
+actor "Developer / Build User" as dev
+actor "Functional Tester" as tester
+actor "Ground-Test Operator" as operator
+actor "CI Maintainer" as maintainer
+
+node "Host Environment" {
+  component "cmdUtil" as cmdUtil #FFCCBC
+  component "cFS Bundle & Submodules" as bundle
+  
+  node "CI Runner (GitHub Actions)" as ci {
+    component "Changelog Generator" as changelogGen
+    component "Format Checker" as fmtCheck
+    component "Reusable Workflows\n(workflow_call)" as reusableWF
+  }
+}
+
+node "System Execution Environment (cFS Target)" as targetEnv {
+  component "core-cpu1\n(Runnable Target)" as coreCpu1 #C8E6C9
+  component "Telemetry Service" as telService #C8E6C9
+}
+
+dev --> bundle : makes prep / install\n(Makefile.sample, sample_defs)
+tester --> coreCpu1 : executes functional test
+tester --> cmdUtil : invokes with flags\n(--pktid, --cmdcode, --endian, --uint32)
+cmdUtil --> coreCpu1 : sends commands
+operator --> telService : enters IP address (e.g., 127.0.0.1)
+telService --> operator : produces telemetry\n(observable command counters)
+
+maintainer --> changelogGen : triggers manually
+changelogGen --> bundle : generates categorized changelog
+fmtCheck --> bundle : automated format check on push/PR/workflow_call
+reusableWF --> bundle : workflow composition
+
+@enduml

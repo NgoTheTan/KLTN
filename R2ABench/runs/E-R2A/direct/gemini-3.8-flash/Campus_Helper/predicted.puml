@@ -1,0 +1,119 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam roundcorner 5
+skinparam shadowing false
+skinparam packageBorderColor #444444
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+
+title Campus Helper Platform - System Architecture Diagram (Four-Layer Model)
+
+actor "Guest / Customer / Seller\n(Students, Teachers, Families)" as EndUser
+actor "Platform Administrator" as AdminUser
+
+package "Presentation Layer (Client & UI)" as PresentationLayer #E8F0FE {
+    package "WeChat Mini Program Client\n(Android 5.0+, WeChat 8.0+)" as MiniProgramApp {
+        component [Home & Popular\nProducts View] as ViewPopular
+        component [Category & Location\nBrowse View] as ViewCategory
+        component [Product Detail &\nFavorite View] as ViewDetail
+        component [Order Creation &\nExecution View] as ViewOrder
+        component [Personal Center\n(Favorites & Orders)] as ViewPersonal
+    }
+
+    package "Administrator Management Console" as AdminConsole {
+        component [Product Oversight &\nManagement View] as AdminProductView
+        component [Order Oversight &\nManagement View] as AdminOrderView
+        component [User Management View] as AdminUserView
+        component [System Monitoring &\nLog Audit View] as AdminLogView
+    }
+}
+
+package "Security & Traffic Gateway" as GatewayLayer #FFF2CC {
+    component [Authentication & RBAC Filter] as SecurityAuth
+    component [Malicious Behavior &\nBot Recognition Engine] as AntiBotEngine
+    component [Input Validation &\nAnti-SQLi Filter] as InputValidator
+}
+
+package "Business Layer (Business Logic & Core Services)" as BusinessLayer #E2F0D9 {
+    component [Product Information Service\n- Popularity Rules Engine\n- Category & Search Service\n- Errand & Second-Hand Publishing] as ProductService
+    component [Order Management Service\n- Order Creation & Validation\n- Remarks Modification\n- Confirm & Cancel State Machine] as OrderService
+    component [Personal Center Service\n- Favorite Relations\n- User Order History] as PersonalService
+    component [User & Access Service\n- Account & Role Permissions\n- Guest / User Distinction] as UserService
+    component [Data Review & Privacy Service\n- Content Reviewing\n- Privacy Protection Mechanism] as ReviewPrivacyService
+    component [Administration Management Service\n- Multi-Condition Search\n- Bulk Product & User Control\n- Order Inspection & Modification] as AdminService
+    component [Audit & Observability Service\n- Admin Operation Logging\n- QPS & Resource Metric Aggregator] as ObservabilityService
+}
+
+package "Data Layer (Data Access & Repositories)" as DataAccessLayer #FCE4D6 {
+    component [Product Repository] as ProductRepo
+    component [Order Repository] as OrderRepo
+    component [Favorite Repository] as FavoriteRepo
+    component [User & Permission Repository] as UserRepo
+    component [Admin Log Repository] as AdminLogRepo
+    component [Monitoring & Metric Repository] as MetricRepo
+}
+
+package "Data Entity Layer (Database & Storage)" as DatabaseLayer #EDEDED {
+    database "Campus Trading Database" as MainDB {
+        entity "User & Auth Entities\n(DR-001)" as UserEntities
+        entity "Product & Category Entities\n(DR-002, DR-003)" as ProductEntities
+        entity "Order & Remark Entities\n(DR-004)" as OrderEntities
+        entity "Favorite Entities\n(DR-005)" as FavoriteEntities
+        entity "Reviewed & Privacy Data\n(DR-008)" as PrivacyEntities
+    }
+
+    database "Management & Observability Store" as OpsDB {
+        entity "Admin Audit Logs\n(DR-006)" as AdminLogEntities
+        entity "Metrics & Fault Logs\n(DR-007)" as MetricEntities
+    }
+}
+
+' External Actors Interactions
+EndUser --> MiniProgramApp : Operates via WeChat 8.0+
+AdminUser --> AdminConsole : Logs in with Admin Privileges
+
+' Presentation to Gateway
+MiniProgramApp --> GatewayLayer : Service Requests
+AdminConsole --> GatewayLayer : Management Requests
+
+' Gateway to Business Services
+GatewayLayer --> ProductService
+GatewayLayer --> OrderService
+GatewayLayer --> PersonalService
+GatewayLayer --> UserService
+GatewayLayer --> AdminService
+GatewayLayer --> ObservabilityService
+
+' Cross-service interactions
+OrderService ..> ReviewPrivacyService : Pre-store Inspection
+ProductService ..> ReviewPrivacyService : Content Inspection
+AdminService --> ProductService
+AdminService --> OrderService
+AdminService --> UserService
+AdminService ..> ObservabilityService : Record Operations
+
+' Business to Data Layer
+ProductService --> ProductRepo
+OrderService --> OrderRepo
+PersonalService --> FavoriteRepo
+PersonalService --> OrderRepo
+UserService --> UserRepo
+ReviewPrivacyService --> ProductRepo
+ReviewPrivacyService --> UserRepo
+AdminService --> ProductRepo
+AdminService --> OrderRepo
+AdminService --> UserRepo
+ObservabilityService --> AdminLogRepo
+ObservabilityService --> MetricRepo
+
+' Data Layer to Data Entity Layer
+ProductRepo --> ProductEntities
+ProductRepo --> PrivacyEntities
+OrderRepo --> OrderEntities
+FavoriteRepo --> FavoriteEntities
+UserRepo --> UserEntities
+UserRepo --> PrivacyEntities
+AdminLogRepo --> AdminLogEntities
+MetricRepo --> MetricEntities
+
+@enduml

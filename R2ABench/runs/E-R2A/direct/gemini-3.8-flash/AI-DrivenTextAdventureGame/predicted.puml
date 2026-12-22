@@ -1,0 +1,137 @@
+@startuml
+skinparam backgroundColor #FAFAFA
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName "Helvetica"
+skinparam defaultFontSize 12
+
+skinparam package {
+    BackgroundColor #FFFFFF
+    BorderColor #B0BEC5
+    FontColor #263238
+    FontStyle bold
+}
+
+skinparam node {
+    BackgroundColor #ECEFF1
+    BorderColor #90A4AE
+}
+
+skinparam component {
+    BackgroundColor #E1F5FE
+    BorderColor #0288D1
+    FontColor #01579B
+}
+
+skinparam database {
+    BackgroundColor #EDE7F6
+    BorderColor #5E35B1
+    FontColor #311B92
+}
+
+skinparam cloud {
+    BackgroundColor #FFF3E0
+    BorderColor #F57C00
+    FontColor #E65100
+}
+
+actor "Guest / Player" as UserActor #ECEFF1
+actor "Community Administrator" as AdminActor #ECEFF1
+
+package "Client Layer (Web / Mobile Browser)" {
+    node "Frontend Application [Vue.js / Nuxt.js (SSR)]" as FrontendApp {
+        component "Game Interface\n(Story, Choices, Background, Audio/Visual UI)" as ViewGame
+        component "Community & Post UI\n(Feeds, Search, Details, Comments)" as ViewCommunity
+        component "User & Profile UI\n(Auth, Homepage, Settings, History)" as ViewUser
+        component "Favorites & Notification UI\n(Folder Views, Unread Badges)" as ViewNotify
+        component "Admin Governance Dashboard\n(User/Post Management, Review Queue)" as ViewAdmin
+        component "Client Storage\n(Local Temporary Saves)" as LocalStorage #CFD8DC
+    }
+}
+
+cloud "Kubernetes Cluster Ingress / Load Balancer" as K8sIngress
+
+package "Backend Services Platform [Go / Iris Framework & Docker on Kubernetes]" {
+    
+    component "Iris Web Gateway & Middleware\n(Session Management, Auth Guards, Encryption, Event Logging)" as IrisGateway #B3E5FC
+    
+    package "Core Business Logic Services" {
+        component "Community & Content Service\n(Post Publishing, Comments, Replies,\nSearch & Feeds, Reviews)" as CommunityService
+        component "Game Progression & Save Service\n(New Game, Background Setup, Choices,\nSave Integrity & Cloud Saves)" as GameService
+        component "User & Identity Service\n(Registration, Login/Logout, Password Recovery,\nProfiles & Browsing History)" as UserService
+        component "Governance & Moderation Service\n(Account Ban/Restore, Review Approval,\nFeedback & Report Handling)" as AdminService
+        component "Notification & Favorites Service\n(Event Triggering, Read/Unread Counters,\nFavorites Folders)" as NotifyFavService
+        component "Economy & Reward Service\n(Game Currency, Items, Achievements)" as EconomyService
+        component "AI & AIGC Integration Broker\n(Prompt Context, Background Consistency Guard,\nImage/Audio Generation Handler)" as AIBroker #FFE0B2
+    }
+    
+    component "Data Access Layer\n[Gorm ORM]" as GormDAL #D1C4E9
+}
+
+cloud "External Services" {
+    cloud "LLM & AIGC Provider\n(Text Reasoning, Plot Expansion,\nImage & Audio Synthesis)" as ExternalLLM
+    cloud "SMTP Email Gateway\n(Verification Codes, Password Reset)" as EmailService
+}
+
+package "Data Persistence Layer" {
+    database "MySQL Relational Database" as MySQLDB {
+        frame "Data Schemas" {
+            [User Accounts & Profiles]
+            [Game Saves & Backgrounds]
+            [Posts, Comments & Replies]
+            [Favorites & Notifications]
+            [Audit Logs & Reports]
+            [Items & Currencies]
+        }
+    }
+    database "Media / Asset Storage\n(Screenshots, AIGC Audio/Visuals)" as AssetStorage #ECEFF1
+}
+
+' User interactions
+UserActor --> ViewGame : Plays & Progresses
+UserActor --> ViewCommunity : Interacts & Shares Saves
+UserActor --> ViewUser : Manages Profile
+UserActor --> ViewNotify : Views Notifications & Favorites
+AdminActor --> ViewAdmin : Reviews Posts & Moderates
+
+ViewGame ..> LocalStorage : Backup Save (Offline/Failover)
+
+' Frontend to Backend
+FrontendApp --> K8sIngress : HTTPS / REST APIs
+K8sIngress --> IrisGateway : Route Traffic
+
+' Iris Gateway to Services
+IrisGateway --> UserService
+IrisGateway --> GameService
+IrisGateway --> CommunityService
+IrisGateway --> AdminService
+IrisGateway --> NotifyFavService
+IrisGateway --> EconomyService
+
+' Inter-Service Interactions
+GameService --> AIBroker : Request Plot & Event Reasoning
+GameService --> CommunityService : Save-to-Post Sharing (FR-038)
+GameService --> EconomyService : Trigger Item/Currency Rewards
+CommunityService --> NotifyFavService : Trigger Review/Comment Events
+AdminService --> NotifyFavService : Notify Review/Ban Outcomes
+AdminService --> CommunityService : Update Review Status
+AdminService --> UserService : Ban / Restore Users
+UserService --> EmailService : Send Verification Codes
+
+' AI Integration
+AIBroker --> ExternalLLM : Reasoning & Synthesis API (<=20s)
+AIBroker --> AssetStorage : Cache Generated Audio/Visuals
+
+' Services to ORM and DB
+UserService --> GormDAL
+GameService --> GormDAL
+CommunityService --> GormDAL
+AdminService --> GormDAL
+NotifyFavService --> GormDAL
+EconomyService --> GormDAL
+
+GormDAL --> MySQLDB : SQL Queries & Transactions
+CommunityService --> AssetStorage : Store Game Screenshots
+
+@enduml

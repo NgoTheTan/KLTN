@@ -1,0 +1,72 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "User / Developer" as User
+
+package "Web Browser (ClientApp)" {
+    component "Angular Front-End" as Frontend {
+        package "Routing & Guards" {
+            [Landing Routing]
+            [Role Check & Login Guard]
+            [Redirect Guard]
+        }
+        
+        package "State Management" {
+            [NgRx Store]
+            [Controlled-list Loader]
+        }
+        
+        package "HTTP Interceptors & Services" {
+            [HTTP Interceptor / Watchdog]
+            [Evacuee Service]
+            [Incident-Task Service]
+            [Organization Service]
+            [Referral Service]
+            [Registration Service (PDF)]
+            [Cookie Service]
+        }
+        
+        package "UI Components" {
+            [Notifier Component]
+            [Notification Queue]
+            [Session-Expired Page]
+        }
+    }
+}
+
+package ".NET Core WebAPI Server" {
+    component "SiteMinder / Auth Context" as Auth
+    
+    package "API Controllers" {
+        [Controllers]
+    }
+    
+    package "Domain Layer" {
+        [C# Domain Classes]
+        [Domain Services]
+    }
+    
+    package "Data Access" {
+        [Entity Framework / DbContext]
+    }
+}
+
+database "MS SQL Database" {
+    [Persistent Entities / Volunteer]
+}
+
+folder "Maintenance" {
+    [Repository SQL Scripts]
+}
+
+User --> Frontend : Interacts (Web Browser)
+Frontend --> Auth : HTTP API via SiteMinder / SM_TOKEN
+Auth --> [Controllers]
+[Controllers] --> [Domain Services]
+[Domain Services] --> [Entity Framework / DbContext]
+[Entity Framework / DbContext] --> [Persistent Entities / Volunteer]
+
+[Repository SQL Scripts] --> [Persistent Entities / Volunteer] : Executes Maintenance / Deactivation
+
+@enduml

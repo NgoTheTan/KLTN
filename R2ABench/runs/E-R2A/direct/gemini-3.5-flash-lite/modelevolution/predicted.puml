@@ -1,0 +1,70 @@
+@startuml
+skinparam PackageStyle rectangle
+skinparam DefaultTextAlignment center
+
+actor "Learner" as learner
+actor "Model Contributor" as contributor
+actor "Administrator" as admin
+
+rectangle "Client Tier (B/S Architecture)" {
+    node "Web Browser" as browser {
+        component "UI / Navigation\n(HTML/CSS/JS)" as ui
+        component "Browser Console" as console
+    }
+}
+
+rectangle "Server Tier (Back-End & Algorithm Support)" {
+    node "Web Server / Application Server" as appserver {
+        component "Authentication Service\n(OAuth 2.0 / 2FA)" as auth
+        component "User & Permission Management" as usermgmt
+        component "Model Search & Viewing Service" as searchview
+        component "Model Contribution Service\n(ONNX / PyTorch Edit)" as modelcontrib
+        component "Evolution Management Service\n(Topology & Layers)" as evolutionmgmt
+    }
+    
+    node "Algorithm Support Module" as algosupport {
+        component "Model Parser & Topology Engine" as topoengine
+        component "Metrics & Training Processor" as metricsproc
+    }
+    
+    interface "Python Libraries" as pythonlib
+}
+
+database "Data Storage Tier" {
+    database "MySQL Database\n(Users, Attributes, Relational Data)" as mysql
+    database "Neo4j Database\n(Model Evolution Graphs)" as neo4j
+}
+
+' User interactions
+learner --> ui : Browse & Search Models
+contributor --> ui : Upload/Edit Models & Evolution
+admin --> ui : Manage Users & Permissions
+
+' Browser to Application
+ui --> auth : HTTP/HTTPS
+ui --> usermgmt : HTTP/HTTPS
+ui --> searchview : HTTP/HTTPS
+ui --> modelcontrib : HTTP/HTTPS
+ui --> evolutionmgmt : HTTP/HTTPS
+
+console -- appserver : Diagnostics / Debug
+
+' Internal Server Communications
+modelcontrib --> topoengine : Parse ONNX/PyTorch
+evolutionmgmt --> topoengine : Generate Topology Graphs
+topoengine --> metricsproc : Process Metrics & Training Data
+
+' Database interactions
+auth --> mysql : Read/Write User Data
+usermgmt --> mysql : Manage Users & Roles
+searchview --> mysql : Query Attributes
+searchview --> neo4j : Query Evolution Graphs
+modelcontrib --> mysql : Store Model Profiles
+modelcontrib --> neo4j : Store Encrypted Models (AES/DES)
+evolutionmgmt --> neo4j : Store Evolution & Layer Reuse
+evolutionmgmt --> mysql : Store Dataset & Trained Models
+
+' External Software Interfaces
+pythonlib - appserver : API Integration
+
+@enduml

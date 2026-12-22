@@ -1,0 +1,44 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultTextAlignment center
+skinparam nodeStyle rect
+
+title ReTool System Architecture Diagram
+
+actor "Client User\n(Chrome 81+ / Win 10)" as User
+
+node "Client Environment (Local Computer)" {
+  component "Vue.js Client Application\n(Web UI)" as VueClient
+}
+
+node "Server Environment (Local Computer)" {
+  rectangle "Microservice Gateway" as Gateway
+  
+  rectangle "Server Microservices (Flask / Python)" {
+    component "User Management Service" as UserService
+    component "Project Management Service" as ProjectService
+    component "Requirements Management Service" as ReqService
+  }
+}
+
+node "High-Performance Server Environment (AWS EC2 t2.xlarge)" {
+  component "Algorithm Service\n(NLP, PyTorch, Word2vec)" as AlgoService
+}
+
+database "MongoDB Database" as DB
+
+User --> VueClient : Uses (HTTP/HTTPS)
+VueClient --> Gateway : API Requests (Secure Web)
+
+Gateway --> UserService : Route / Forward
+Gateway --> ProjectService : Route / Forward
+Gateway --> ReqService : Route / Forward
+
+ReqService --> AlgoService : Requirement Analysis Request (Itemization, Structuring, Conflict, Association, Word2vec)
+AlgoService --> ReqService : Analysis Results
+
+UserService --> DB : CRUD Operations
+ProjectService --> DB : CRUD Operations
+ReqService --> DB : CRUD Operations
+
+@enduml
